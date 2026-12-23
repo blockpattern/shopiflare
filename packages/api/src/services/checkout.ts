@@ -69,7 +69,7 @@ const InputSchema = z.object({
     .min(1)
     .max(MAX_CART_LINES),
   currency: z.string().regex(/^[A-Z]{3}$/),
-  /** Discount codes, as the shopper typed them. */
+  /** A discount code and gift cards, as the shopper typed them. */
   codes: z.array(z.string().trim().min(1).max(64)).max(MAX_CODES).optional(),
   /** The `checkoutId` this browser got last time: that checkout is closed and what it held is free again. */
   replaces: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
@@ -99,6 +99,7 @@ interface VariantRow {
   status: string;
   in_stock: number;
   requires_shipping: number;
+  gift_card: number;
   amount_minor: number | null;
 }
 
@@ -139,7 +140,7 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   const ids = [...quantities.keys()];
   const rows = (
     await env.DB.prepare(
-      "SELECT v.id, v.title AS variant_title, p.title AS product_title, p.status, p.requires_shipping, v.in_stock, pr.amount_minor " +
+      "SELECT v.id, v.title AS variant_title, p.title AS product_title, p.status, p.requires_shipping, p.gift_card, v.in_stock, pr.amount_minor " +
         "FROM product_variants v " +
         "JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id " +
         "LEFT JOIN variant_prices pr ON pr.variant_id = v.id AND pr.brand_id = v.brand_id AND pr.currency = ? " +
@@ -158,7 +159,7 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
     if (row.amount_minor === null || !Number.isSafeInteger(row.amount_minor) || row.amount_minor < 1) {
       throw new CheckoutError("price_missing", 409, `no ${currency} price for ${id}`);
     }
-    lines.push({ variantId: id, quantity: row.requires_shipping === 0 ? 1 : quantities.get(id)!, // a file is sold once, as in services/cart.ts
+    lines.push({ variantId: id, quantity: row.requires_shipping === 0 && row.gift_card !== 1 ? 1 : quantities.get(id)!, // a file is sold once, as in services/cart.ts
       unitMinor: row.amount_minor });
     names.push(row.variant_title && row.variant_title !== "Default" ? `${row.product_title} (${row.variant_title})` : row.product_title);
   }

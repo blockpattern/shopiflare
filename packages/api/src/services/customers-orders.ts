@@ -66,11 +66,13 @@ interface RawOrder {
   subtotal_minor?: number;
   discount_minor?: number;
   discount_code?: string | null;
+  gift_card_minor?: number;
+  gift_card_refunded_minor?: number;
 }
 
 const ORDER_COLUMNS =
   "o.id, o.number, o.customer_name, o.customer_email, o.ship_country, o.currency, o.total_minor, o.refunded_minor, o.payment_status, o.fulfillment_status, o.needs_review, o.created_at, " +
-  "o.tracking_number, o.tracking_carrier, o.subtotal_minor, o.discount_minor, o.discount_code, " +
+  "o.tracking_number, o.tracking_carrier, o.subtotal_minor, o.discount_minor, o.discount_code, o.gift_card_minor, o.gift_card_refunded_minor, " +
   "(SELECT COALESCE(SUM(i.quantity), 0) FROM order_items i WHERE i.order_id = o.id AND i.brand_id = o.brand_id) AS item_count";
 
 function toRow(r: RawOrder, prefix: string): OrderRow {
@@ -197,7 +199,7 @@ export async function exportOrdersCsv(env: Env, rawInput: unknown, actor: string
   const { where, params } = buildWhere(brandId, brand.order_prefix, f);
   const rows = (await env.DB.prepare(`SELECT ${ORDER_COLUMNS} FROM orders o WHERE ${where} ORDER BY o.number DESC LIMIT ?`).bind(...params, MAX_ORDER_EXPORT_ROWS + 1).all<RawOrder>()).results;
   const page = rows.slice(0, MAX_ORDER_EXPORT_ROWS);
-  const headers = ["Order", "Date", "Name", "Email", "Country", "Currency", "Total", "Total (minor units)", "Refunded (minor units)", "Payment", "Fulfilment", "Needs review", "Tracking number", "Tracking carrier", "Subtotal (minor units)", "Discount code", "Discount (minor units)"];
+  const headers = ["Order", "Date", "Name", "Email", "Country", "Currency", "Total", "Total (minor units)", "Refunded (minor units)", "Payment", "Fulfilment", "Needs review", "Tracking number", "Tracking carrier", "Subtotal (minor units)", "Discount code", "Discount (minor units)", "Gift card (minor units)", "Put back on gift card (minor units)"];
   const body = page.map((r) => [
     `${brand.order_prefix}${r.number}`,
     r.created_at,
@@ -216,6 +218,8 @@ export async function exportOrdersCsv(env: Env, rawInput: unknown, actor: string
     String(r.subtotal_minor ?? ""),
     r.discount_code ?? "",
     String(r.discount_minor ?? 0),
+    String(r.gift_card_minor ?? 0),
+    String(r.gift_card_refunded_minor ?? 0),
   ]);
   await auditStatement(env, actor, "orders.csv_export", "orders", null, { rows: page.length, filter: { ...f, cursor: undefined, limit: undefined } }).run();
   return { csv: toCsv(headers, body), rows: page.length, truncated: rows.length > MAX_ORDER_EXPORT_ROWS };

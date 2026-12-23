@@ -231,12 +231,13 @@ interface ProductRow {
   featured: number;
   sort_order: number;
   requires_shipping: number;
+  gift_card: number;
   created_at: string;
   updated_at: string;
 }
 
 const PRODUCT_COLS =
-  "id, collection_id, slug, title, subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, status, featured, sort_order, requires_shipping, created_at, updated_at";
+  "id, collection_id, slug, title, subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, status, featured, sort_order, requires_shipping, gift_card, created_at, updated_at";
 
 async function loadProductRow(env: Env, brandId: number, id: string): Promise<ProductRow> {
   const row = await env.DB.prepare(`SELECT ${PRODUCT_COLS} FROM products WHERE brand_id = ? AND id = ?`).bind(brandId, id).first<ProductRow>();
@@ -255,7 +256,7 @@ export interface ProductEditor {
   product: {
     id: string; slug: string; title: string; subtitle: string | null; descriptionHtml: string; specs: { label: string; value: string }[]; highlights: string[];
     deliveryNote: string | null; seoTitle: string | null; seoDescription: string | null; tags: string[]; related: { id: string; slug: string; title: string }[];
-    status: string; featured: boolean; sortOrder: number; /** False: a digital product, nothing is posted. */ requiresShipping: boolean; collectionId: string | null; createdAt: string; updatedAt: string;
+    status: string; featured: boolean; sortOrder: number; /** False: a digital product, nothing is posted. */ requiresShipping: boolean; /** Each variant is an amount, and each unit sold becomes a gift card. */ giftCard: boolean; collectionId: string | null; createdAt: string; updatedAt: string;
   };
   collection: { id: string; title: string; slug: string } | null;
   currencies: ReturnType<typeof toCurrencyColumns>;
@@ -293,7 +294,7 @@ export async function getProductEditor(env: Env, productId: string): Promise<Pro
       specs: parseJson<{ label: string; value: string }[]>(p.specs_json, []), highlights: parseJson<string[]>(p.highlights_json, []),
       deliveryNote: p.delivery_note, seoTitle: p.seo_title, seoDescription: p.seo_description, tags: parseStringList(p.tags),
       related: relatedIds.map((id) => related.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r),
-      status: p.status, featured: p.featured === 1, sortOrder: p.sort_order, requiresShipping: p.requires_shipping === 1, collectionId: p.collection_id, createdAt: p.created_at, updatedAt: p.updated_at,
+      status: p.status, featured: p.featured === 1, sortOrder: p.sort_order, requiresShipping: p.requires_shipping === 1, giftCard: p.gift_card === 1, collectionId: p.collection_id, createdAt: p.created_at, updatedAt: p.updated_at,
     },
     collection: collection ?? null,
     currencies: toCurrencyColumns(currencies),
@@ -335,6 +336,8 @@ const Fields = {
   featured: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(1_000_000).optional(),
   requiresShipping: z.boolean().optional(),
+  /** A gift card is never posted: true also sets `requiresShipping` to false. */
+  giftCard: z.boolean().optional(),
 };
 const CreateSchema = z.strictObject({ title: Title, ...Fields });
 const UpdateSchema = z.strictObject({ title: Title.optional(), ...Fields });
@@ -382,13 +385,13 @@ export async function createProduct(env: Env, actor: Actor, raw: unknown): Promi
   try {
     await runBatch(env, [
       env.DB.prepare(
-        "INSERT INTO products (id, brand_id, collection_id, slug, title, subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, status, featured, sort_order, requires_shipping) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)",
+        "INSERT INTO products (id, brand_id, collection_id, slug, title, subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, status, featured, sort_order, requires_shipping, gift_card) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)",
       ).bind(
         id, brandId, input.collectionId ?? null, slug, input.title, nullIfEmpty(input.subtitle), sanitizeHtml(input.descriptionHtml ?? ""),
         input.specs ? JSON.stringify(input.specs) : null, input.highlights ? JSON.stringify(input.highlights) : null, nullIfEmpty(input.deliveryNote),
         nullIfEmpty(input.seoTitle), nullIfEmpty(input.seoDescription), input.tags && input.tags.length > 0 ? JSON.stringify(input.tags) : null,
-        related.length > 0 ? JSON.stringify(related) : null, input.featured ? 1 : 0, input.sortOrder ?? 0, input.requiresShipping === false ? 0 : 1,
+        related.length > 0 ? JSON.stringify(related) : null, input.featured ? 1 : 0, input.sortOrder ?? 0, input.requiresShipping === false || input.giftCard ? 0 : 1, input.giftCard ? 1 : 0,
       ),
       bumpVersion(env, brandId),
       auditStatement(env, brandId, actor.email, "product.create", "products", id, { slug, title: input.title }),
@@ -407,6 +410,7 @@ export async function updateProduct(env: Env, actor: Actor, productId: string, r
   if (input.slug !== undefined && input.slug !== prior.slug && prior.status !== "draft") requireOwner(actor, "change the URL of a published product");
   // It decides whether checkout asks for an address and whether anything is sent.
   if (input.requiresShipping !== undefined && input.requiresShipping !== (prior.requires_shipping === 1) && prior.status !== "draft") requireOwner(actor, "change whether a published product is posted");
+  if (input.giftCard !== undefined && input.giftCard !== (prior.gift_card === 1) && prior.status !== "draft") requireOwner(actor, "change whether a published product is a gift card");
   if (input.collectionId !== undefined) await checkCollection(env, brandId, input.collectionId);
   const relatedJson = input.related === undefined ? prior.related_json : (await checkRelated(env, brandId, input.related, productId)).length > 0 ? JSON.stringify([...new Set(input.related)]) : null;
 
@@ -424,7 +428,8 @@ export async function updateProduct(env: Env, actor: Actor, productId: string, r
     collection: input.collectionId === undefined ? prior.collection_id : input.collectionId,
     featured: input.featured === undefined ? prior.featured : input.featured ? 1 : 0,
     sortOrder: input.sortOrder ?? prior.sort_order,
-    requiresShipping: input.requiresShipping === undefined ? prior.requires_shipping : input.requiresShipping ? 1 : 0,
+    requiresShipping: input.giftCard ?? prior.gift_card === 1 ? 0 : input.requiresShipping === undefined ? prior.requires_shipping : input.requiresShipping ? 1 : 0,
+    giftCard: input.giftCard === undefined ? prior.gift_card : input.giftCard ? 1 : 0,
   };
   if (prior.status === "active" && hasMarker(next.title, next.subtitle, next.description, next.specs, next.highlights, next.delivery, next.seoTitle, next.seoDescription, next.tags)) throw unconfirmedClaims("this live product");
   if (next.slug !== prior.slug) {
@@ -435,15 +440,15 @@ export async function updateProduct(env: Env, actor: Actor, productId: string, r
   try {
     await runBatch(env, [
       env.DB.prepare(
-        "UPDATE products SET collection_id = ?, slug = ?, title = ?, subtitle = ?, description_html = ?, specs_json = ?, highlights_json = ?, delivery_note = ?, seo_title = ?, seo_description = ?, tags = ?, related_json = ?, featured = ?, sort_order = ?, requires_shipping = ?, updated_at = datetime('now') WHERE brand_id = ? AND id = ?",
-      ).bind(next.collection, next.slug, next.title, next.subtitle, next.description, next.specs, next.highlights, next.delivery, next.seoTitle, next.seoDescription, next.tags, relatedJson, next.featured, next.sortOrder, next.requiresShipping, brandId, productId),
+        "UPDATE products SET collection_id = ?, slug = ?, title = ?, subtitle = ?, description_html = ?, specs_json = ?, highlights_json = ?, delivery_note = ?, seo_title = ?, seo_description = ?, tags = ?, related_json = ?, featured = ?, sort_order = ?, requires_shipping = ?, gift_card = ?, updated_at = datetime('now') WHERE brand_id = ? AND id = ?",
+      ).bind(next.collection, next.slug, next.title, next.subtitle, next.description, next.specs, next.highlights, next.delivery, next.seoTitle, next.seoDescription, next.tags, relatedJson, next.featured, next.sortOrder, next.requiresShipping, next.giftCard, brandId, productId),
       bumpVersion(env, brandId),
       auditStatement(env, brandId, actor.email, "product.update", "products", productId, {
         fields: Object.entries({
           slug: changed(next.slug, prior.slug), title: changed(next.title, prior.title), subtitle: changed(next.subtitle, prior.subtitle), description: changed(next.description, prior.description_html),
           specs: changed(next.specs, prior.specs_json), highlights: changed(next.highlights, prior.highlights_json), deliveryNote: changed(next.delivery, prior.delivery_note),
           seoTitle: changed(next.seoTitle, prior.seo_title), seoDescription: changed(next.seoDescription, prior.seo_description), tags: changed(next.tags, prior.tags),
-          related: changed(relatedJson, prior.related_json), collection: changed(next.collection, prior.collection_id), featured: changed(next.featured, prior.featured), sortOrder: changed(next.sortOrder, prior.sort_order), requiresShipping: changed(next.requiresShipping, prior.requires_shipping),
+          related: changed(relatedJson, prior.related_json), collection: changed(next.collection, prior.collection_id), featured: changed(next.featured, prior.featured), sortOrder: changed(next.sortOrder, prior.sort_order), requiresShipping: changed(next.requiresShipping, prior.requires_shipping), giftCard: changed(next.giftCard, prior.gift_card),
         }).filter(([, v]) => v).map(([k]) => k),
         slug: next.slug !== prior.slug ? { from: prior.slug, to: next.slug } : undefined,
         title: next.title !== prior.title ? { from: prior.title, to: next.title } : undefined,
@@ -474,8 +479,8 @@ export async function duplicateProduct(env: Env, actor: Actor, productId: string
   try {
     await runBatch(env, [
       env.DB.prepare(
-        "INSERT INTO products (id, brand_id, collection_id, slug, title, subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, status, featured, sort_order, requires_shipping) " +
-          "SELECT ?, brand_id, collection_id, ?, substr(title, 1, 150) || ' (copy)', subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, 'draft', 0, sort_order, requires_shipping FROM products WHERE brand_id = ? AND id = ?",
+        "INSERT INTO products (id, brand_id, collection_id, slug, title, subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, status, featured, sort_order, requires_shipping, gift_card) " +
+          "SELECT ?, brand_id, collection_id, ?, substr(title, 1, 150) || ' (copy)', subtitle, description_html, specs_json, highlights_json, delivery_note, seo_title, seo_description, tags, related_json, 'draft', 0, sort_order, requires_shipping, gift_card FROM products WHERE brand_id = ? AND id = ?",
       ).bind(id, slug, brandId, productId),
       env.DB.prepare(
         "INSERT INTO product_variants (id, brand_id, product_id, sku, title, option1_name, option1_value, option2_name, option2_value, base_price_usd_minor, in_stock, sort_order) " +

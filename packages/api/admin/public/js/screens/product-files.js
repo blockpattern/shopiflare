@@ -12,11 +12,12 @@ const enc = encodeURIComponent;
 
 /**
  * -> { el, render(), busy(), stop() }. `getDraft()` is the editor's draft (id, status, digital, variants); `onSwitch(on)` changes `digital`;
+ * `onGift(on)` changes `giftCard` (and with it `digital`);
  * `onFiles()` is called after the saved files changed.
  */
-export function digitalSection({ getDraft, onSwitch, onFiles }) {
+export function digitalSection({ getDraft, onSwitch, onGift, onFiles }) {
   const body = h("div", { class: "pf" });
-  const switchHost = h("div");
+  const switchHost = h("div", { class: "pf-sw" });
   const said = h("p", { class: "sr-only", role: "status" });
   let data = null; // the server's answer
   let error = "";
@@ -116,13 +117,23 @@ export function digitalSection({ getDraft, onSwitch, onFiles }) {
 
   // ---------------------------------------------------------------- draw
   const sw = toggle(getDraft().digital, (on) => { onSwitch(on); render(); }, "This is a file, not something you post");
+  const giftSw = toggle(getDraft().giftCard, (on) => { onGift(on); render(); }, "This is a gift card");
+  giftSw.dataset.at = "gift-card";
   function render() {
     const d = getDraft();
+    giftSw.setAttribute("aria-checked", String(!!d.giftCard));
+    giftSw.classList.toggle("on", !!d.giftCard);
+    giftSw.disabled = !canChange();
+    sw.hidden = !!d.giftCard;
     sw.setAttribute("aria-checked", String(!!d.digital));
     sw.classList.toggle("on", !!d.digital);
     sw.disabled = !canChange();
-    switchHost.replaceChildren(sw, ...(sw.disabled ? [h("p", { class: "hint mu" }, "Only the owner can change this on a published product.")] : []));
+    switchHost.replaceChildren(sw, giftSw, ...(sw.disabled ? [h("p", { class: "hint mu" }, "Only the owner can change this on a published product.")] : []));
     clear(body);
+    if (d.giftCard) {
+      body.append(h("p", { class: "mu" }, "Each variant is an amount, such as 25 or 50. For each one they buy, people get a code worth what they paid, on the order page and by email. Type the prices yourself in every currency, so the amounts are round."));
+      return;
+    }
     if (!d.digital) return;
     if (!d.id) { body.append(h("p", { class: "mu" }, "Save the product first, then add its files.")); return; }
     if (error) { body.append(h("div", { class: "errbox", role: "alert" }, h("p", null, `The files could not be loaded. ${error}`), button("Try again", { small: true, onClick: () => { error = ""; load(); render(); } }))); return; }

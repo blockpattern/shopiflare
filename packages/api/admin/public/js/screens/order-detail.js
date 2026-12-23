@@ -5,14 +5,14 @@ import { moneyBack } from "./dsers-orders-model.js";
 import { clear, h } from "../lib/h.js";
 import { icon } from "../lib/icons.js";
 import { fileSize } from "../lib/file-upload.js";
-import { date, dateTime, money, number } from "../lib/format.js";
+import { date, dateTime, minorToInput, money, number } from "../lib/format.js";
 import { navigate, route } from "../lib/router.js";
 import { isOwner, state, usesDsers } from "../lib/state.js";
-import { badge, button, codeChip, confirmDialog, copyButton, emptyState, extLink, field, input, select, textarea, toast } from "../lib/ui.js";
-import { addNote, allowDownloads, createRefund, fetchNotes, fetchOrder, fetchRefunds, refreshBadges, resendConfirmation, resolveReview, sendFiles, transitionOrder } from "./orders-api.js";
+import { badge, button, checkbox, codeChip, confirmDialog, copyButton, emptyState, extLink, field, input, select, textarea, toast } from "../lib/ui.js";
+import { addNote, allowDownloads, createRefund, fetchNotes, fetchOrder, fetchRefunds, refreshBadges, refundToGiftCard, resendConfirmation, resolveReview, sendFiles, switchGiftCard, transitionOrder } from "./orders-api.js";
 import {
   FULFILMENT_LABELS, addressLines, addressText, countryName, dsersNextStep, eventTone, exportBatchText, fileClosed, fileUse, isSystemNote, itemMarginPct, remainingRefundable,
-  reviewReason, statusPhrase, stepperSteps, supplierSkuChanged, timelineOrder, transitionOptions, validateRefund,
+  reviewReason, statusPhrase, stepperSteps, supplierSkuChanged, timelineOrder, transitionOptions, validateSplitRefund,
 } from "./orders-model.js";
 import { stateInfo } from "./dsers-model.js";
 import { errorState, formModal, fulfilmentBadgeEl, moneyOf, paymentBadgeEl, refOf, reviewBadgeEl, trackingModal } from "./orders-ui.js";
@@ -25,7 +25,8 @@ const REFUND_REASONS = [
 ];
 const CANNOT_REFUND = {
   no_payment_reference: "This order has no payment reference, so it cannot be refunded here. Refund it in the payment provider's dashboard.",
-  fully_refunded: "This order is fully refunded.",
+  fully_refunded: "The payment is fully refunded.",
+  nothing_paid: "Nothing was paid by card, so there is nothing to send back that way.",
   stripe_not_configured: "The payment provider keys are not configured, so refunds are unavailable.",
 };
 const REFUND_ERRORS = {
@@ -155,27 +156,46 @@ route("/orders/:id", async (ctx) => {
     });
   }
 
+  /** Cards this order sold that can still be spent: refunding the order would otherwise give the money away twice. */
+  const openSold = () => ((data.giftCards && data.giftCards.sold) || []).filter((c) => c.active && c.balanceMinor > 0);
+  const giftLeft = () => (data.refunds && data.refunds.giftCardRefundableMinor) || 0;
+  const canRefundAny = () => Boolean(data.refunds && (data.refunds.canRefund || giftLeft() > 0));
+
   function refundModal(o) {
-    const refundable = data.refunds ? data.refunds.refundableMinor : remainingRefundable(o);
-    const amount = input({ value: `${Math.floor(refundable / 100)}.${String(refundable % 100).padStart(2, "0")}`, inputmode: "decimal" });
+    const refundable = data.refunds && !data.refunds.canRefund ? 0 : data.refunds ? data.refunds.refundableMinor : remainingRefundable(o);
+    const gift = giftLeft();
+    const amount = input({ value: minorToInput(refundable), inputmode: "decimal" });
+    const back = input({ value: minorToInput(gift), inputmode: "decimal" });
     const reason = select(REFUND_REASONS, "requested_by_customer", () => {});
     const note = textarea({ rows: 2, maxlength: 500, placeholder: "Optional internal note" });
-    const sym = moneyOf(refundable, o.currency);
+    const sold = openSold();
+    // On from the start when gift cards are all this order was; otherwise the refund may well be for something else.
+    let off = sold.length > 0 && data.items.every((i) => i.giftCard);
     formModal({
       title: `Refund ${refOf(o)}`,
       submitLabel: "Refund",
       danger: true,
       body: [
-        h("p", { class: "mu" }, `Up to ${sym} can still be refunded to the original payment method. A refund cannot be undone. It does not cancel the order or change its fulfilment status.`),
-        field(`Amount (${o.currency})`, amount, { id: "rf-amount", required: true, hint: "Leave as is to refund everything that is left." }),
-        field("Reason", reason, { id: "rf-reason" }),
+        h("p", { class: "mu" }, gift > 0
+          ? `${refundable > 0 ? "Part of this order was paid by card and part with a gift card. For a partial refund, give the card payment back first, then the gift card. " : o.totalMinor > 0 ? "Only the gift card part can be refunded here now. " : "This order was paid with a gift card. "}A refund does not cancel the order.`
+          : `Up to ${moneyOf(refundable, o.currency)} can still be refunded to the original payment method. A refund cannot be undone. It does not cancel the order or change its fulfilment status.`),
+        sold.length > 0 && h("div", { class: "callout warn" }, icon("alert", 16), h("div", null,
+          `This order sold ${sold.length === 1 ? "a gift card" : `${sold.length} gift cards`} with ${moneyOf(sold.reduce((n, c) => n + c.balanceMinor, 0), o.currency)} left to spend.`,
+          h("div", { style: { marginTop: "8px" } }, checkbox(off, (v) => { off = v; }, sold.length === 1 ? "Switch the gift card off" : "Switch the gift cards off")))),
+        (refundable > 0 || gift === 0) && field(gift > 0 ? `Back to their card (${o.currency})` : `Amount (${o.currency})`, amount, { id: "rf-amount", required: gift === 0, hint: gift > 0 ? `Up to ${moneyOf(refundable, o.currency)}. This cannot be undone.` : "Leave as is to refund everything that is left." }),
+        gift > 0 && field(`Back on the gift card (${o.currency})`, back, { id: "rf-gift", hint: `Up to ${moneyOf(gift, o.currency)}. They can spend it again right away.` }),
+        refundable > 0 && field("Reason", reason, { id: "rf-reason" }),
         field("Note", note, { id: "rf-note" }),
       ],
       onSubmit: async () => {
-        const v = validateRefund(amount.value, refundable);
-        if (!v.ok) throw new Error(v.error);
+        const v = validateSplitRefund(refundable > 0 ? amount.value : "", gift > 0 ? back.value : "", refundable, gift);
+        if (!v.ok) throw new Error(gift > 0 ? v.error : v.error.replace(/^Card payment: ./, (c) => c.slice(-1).toUpperCase()));
+        const text = note.value.trim() || undefined;
         try {
-          await createRefund(id, { amountMinor: v.minor, reason: reason.value, note: note.value.trim() || undefined });
+          // The gift card first, so it cannot be spent while the money is on its way back.
+          if (off) for (const c of sold) if (c.active) { await switchGiftCard(c.id, { active: false, reason: `Refund of ${refOf(o)}` }); c.active = false; }
+          if (v.card > 0) { await createRefund(id, { amountMinor: v.card, reason: reason.value, note: text }); amount.value = ""; }
+          if (v.gift > 0) await refundToGiftCard(id, { amountMinor: v.gift, note: text });
         } catch (e) {
           throw new Error(REFUND_ERRORS[e.code] || e.message);
         }
@@ -196,7 +216,7 @@ route("/orders/:id", async (ctx) => {
         icon("alert", 18),
         h("div", { class: "grow" }, h("b", null, "This order needs a review before it moves on."), reason && h("span", null, " ", reason.charAt(0).toUpperCase() + reason.slice(1), reason.endsWith(".") ? "" : ".")),
         button("Approve and continue", { small: true, onClick: () => resolveModal(o) }),
-        owner && data.refunds && data.refunds.canRefund && button("Refund order", { small: true, danger: true, onClick: () => refundModal(o) })));
+        owner && canRefundAny() && button("Refund order", { small: true, danger: true, onClick: () => refundModal(o) })));
     }
     if (o.fulfillmentStatus === "cancelled") {
       out.push(h("div", { class: "od-banner red", role: "status" }, icon("alert", 18), h("div", { class: "grow" }, h("b", null, "This order is cancelled."), o.paymentStatus === "paid" ? " The payment has not been refunded." : "")));
@@ -252,6 +272,17 @@ route("/orders/:id", async (ctx) => {
       more && h("details", { class: "od-more" }, h("summary", null, "Other actions", icon("chevron", 14)), h("div", { class: "od-act", style: { marginTop: "10px" } }, h("button", { type: "button", class: "b" + (more.danger ? " d" : ""), onclick: act(more.run) }, more.label))));
   }
 
+  /** The gift cards this order paid with, and the ones it sold. */
+  function giftCardsPanel(o) {
+    const { used, sold } = data.giftCards;
+    const row = (c, text) => h("li", null, h("div", { class: "row between", style: { gap: "8px" } }, h("a", { href: `#/marketing/gift-cards/${encodeURIComponent(c.id)}` }, `Ending ${c.last4}`), !c.active && badge("Off", "")), h("small", { class: "num" }, text));
+    return h("section", { class: "pn", "aria-labelledby": "gc-h" },
+      h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "gc-h" }, "Gift cards")),
+      used.length > 0 && h("ul", { class: "notes", "aria-label": "Paid with" }, used.map((c) => row(c, `Paid ${moneyOf(c.amountMinor, c.currency)}${c.refundedMinor > 0 ? `, ${moneyOf(c.refundedMinor, c.currency)} put back` : ""}`))),
+      sold.length > 0 && h("ul", { class: "notes", "aria-label": "Sold with this order" }, sold.map((c) => row(c, `Sold for ${moneyOf(c.initialMinor, c.currency)}, ${moneyOf(c.balanceMinor, c.currency)} left`))),
+      sold.length > 0 && h("p", { class: "hint mu" }, "The customer has the codes on their order page and in the confirmation email."));
+  }
+
   /** The supplier details for one item: what to click and copy to place the order by hand. Uses the variant's CURRENT primary source. */
   function supplierBlock(i) {
     const sp = i.supplier;
@@ -276,7 +307,7 @@ route("/orders/:id", async (ctx) => {
     const hasCost = data.items.some((i) => i.unitCostUsdMinor !== null && i.unitCostUsdMinor !== undefined);
     const showMargin = hasCost && o.currency === "USD";
     const cols = ["Product", "Qty", "Price", ...(hasCost ? ["Cost (USD)"] : []), ...(showMargin ? ["Margin"] : []), "Total"];
-    const shipping = o.subtotalMinor === null ? null : o.totalMinor - o.subtotalMinor + o.discountMinor;
+    const shipping = o.subtotalMinor === null ? null : o.totalMinor - o.subtotalMinor + o.discountMinor + o.giftCardMinor;
     return h("section", { class: "pn flush", "aria-labelledby": "it-h" },
       h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "it-h" }, "Items")),
       data.items.length
@@ -285,7 +316,7 @@ route("/orders/:id", async (ctx) => {
             h("tbody", null, data.items.map((i) => {
               const m = itemMarginPct(i, o.currency);
               return [h("tr", null,
-                h("td", null, h("div", { class: "item" }, h("span", { class: "th", "aria-hidden": "true" }, icon("media", 18)), h("div", null, h("b", null, i.productTitle), h("small", null, [i.variantTitle, i.sku && `SKU ${i.sku}`, !i.requiresShipping && "Digital"].filter(Boolean).join(" · "))))),
+                h("td", null, h("div", { class: "item" }, h("span", { class: "th", "aria-hidden": "true" }, icon("media", 18)), h("div", null, h("b", null, i.productTitle), h("small", null, [i.variantTitle, i.sku && `SKU ${i.sku}`, i.giftCard ? "Gift card" : !i.requiresShipping && "Digital"].filter(Boolean).join(" · "))))),
                 h("td", { class: "r num" }, String(i.quantity)),
                 h("td", { class: "r num" }, moneyOf(i.unitPriceMinor, o.currency)),
                 hasCost && h("td", { class: "r mu num" }, i.unitCostUsdMinor === null ? "–" : money(i.unitCostUsdMinor, "US$")),
@@ -297,6 +328,7 @@ route("/orders/:id", async (ctx) => {
       h("div", { class: "tot" },
         o.subtotalMinor !== null && h("div", null, h("span", { class: "mu" }, "Subtotal"), h("span", { class: "num" }, moneyOf(o.subtotalMinor, o.currency))),
         o.discountMinor > 0 && h("div", null, h("span", { class: "mu" }, `Discount${o.discountCode ? ` (${o.discountCode})` : ""}`), h("span", { class: "num" }, `−${moneyOf(o.discountMinor, o.currency)}`)),
+        o.giftCardMinor > 0 && h("div", null, h("span", { class: "mu" }, "Paid with gift card"), h("span", { class: "num" }, `−${moneyOf(o.giftCardMinor, o.currency)}`)),
         shipping !== null && (o.requiresShipping || shipping !== 0) && h("div", null, h("span", { class: "mu" }, "Shipping and other"), h("span", { class: "num" }, shipping === 0 ? "Included" : moneyOf(shipping, o.currency))),
         h("div", { class: "grand" }, h("span", null, `Total (${o.currency})`), h("span", { class: "num" }, moneyOf(o.totalMinor, o.currency))),
         o.refundedMinor > 0 && h("div", null, h("span", { class: "mu" }, "Refunded"), h("span", { class: "num" }, `−${moneyOf(o.refundedMinor, o.currency)}`))));
@@ -350,14 +382,15 @@ route("/orders/:id", async (ctx) => {
     return h("section", { class: "pn", "aria-labelledby": "pm-h" },
       h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "pm-h" }, "Payment and refunds"), paymentBadgeEl(o.paymentStatus)),
       h("dl", { class: "kv", style: { gridTemplateColumns: "120px 1fr" } },
-        h("dt", null, "Paid"), h("dd", { class: "num" }, moneyOf(o.totalMinor, o.currency)),
+        h("dt", null, o.giftCardMinor > 0 ? "Paid by card" : "Paid"), h("dd", { class: "num" }, moneyOf(o.totalMinor, o.currency)),
         h("dt", null, "Refunded"), h("dd", { class: "num" }, moneyOf(o.refundedMinor, o.currency)),
         h("dt", null, "Refundable"), h("dd", { class: "num" }, moneyOf(refundable, o.currency)),
+        o.giftCardMinor > 0 && [h("dt", null, "Gift card"), h("dd", { class: "num" }, `${moneyOf(o.giftCardMinor, o.currency)}${o.giftCardRefundedMinor > 0 ? `, ${moneyOf(o.giftCardRefundedMinor, o.currency)} put back` : ""}`)],
         o.stripePaymentIntentId && [h("dt", null, "Payment ref"), h("dd", null, codeChip(o.stripePaymentIntentId))]),
       r && r.refunds.length > 0 && h("ul", { class: "notes", "aria-label": "Refund history" }, r.refunds.map((x) => h("li", null,
         h("div", { class: "row between", style: { gap: "8px" } }, h("b", { class: "num" }, moneyOf(x.amountMinor, x.currency || o.currency)), badge(x.status === "succeeded" ? "Succeeded" : x.status === "failed" ? "Failed" : "Pending", x.status === "succeeded" ? "g" : x.status === "failed" ? "r" : "y")),
         h("small", null, `${dateTime(x.createdAt)} · ${x.actor}${x.reason ? ` · ${String(x.reason).replace(/_/g, " ")}` : ""}`)))),
-      r && r.canRefund && refundable > 0
+      r && ((r.canRefund && refundable > 0) || giftLeft() > 0)
         ? h("button", { type: "button", class: "b d", style: { justifySelf: "start" }, onclick: () => refundModal(o) }, "Refund…")
         : h("p", { class: "mu" }, r ? CANNOT_REFUND[r.cannotRefundReason] || "" : "Refund details could not be loaded."));
   }
@@ -403,7 +436,7 @@ route("/orders/:id", async (ctx) => {
       o.needsReview && reviewBadgeEl(),
       o.requiresShipping && h("button", { type: "button", class: "b", onclick: () => window.print() }, "Print packing slip"),
       h("button", { type: "button", class: "b", onclick: act(() => resendConfirm(o)) }, "Resend confirmation"),
-      owner && data.refunds && data.refunds.canRefund && button("Refund", { danger: true, onClick: () => refundModal(o) }),
+      owner && canRefundAny() && button("Refund", { danger: true, onClick: () => refundModal(o) }),
     ]);
     clear(root).append(...[
       h("div", { class: "od-screen", style: { display: "grid", gap: "20px" } },
@@ -411,7 +444,7 @@ route("/orders/:id", async (ctx) => {
         h("div", null, h("p", { class: "mu" }, `${dateTime(o.createdAt)}${o.shipCountry ? ` · ${o.requiresShipping ? "Ships to" : "Paid from"} ${countryName(o.shipCountry)}` : ""}`)),
         h("div", { class: "od-grid" },
           h("div", { class: "od-col" }, o.requiresShipping && fulfilmentPanel(o), data.files && filesPanel(o), itemsPanel(o), timelinePanel()),
-          h("div", { class: "od-col" }, customerPanel(o), o.requiresShipping && addressPanel(o), o.requiresShipping && trackingPanel(o), owner && paymentPanel(o), notesPanel(o)))),
+          h("div", { class: "od-col" }, customerPanel(o), o.requiresShipping && addressPanel(o), o.requiresShipping && trackingPanel(o), owner && paymentPanel(o), data.giftCards && giftCardsPanel(o), notesPanel(o)))),
       o.requiresShipping && slip(o)].filter(Boolean));
   }
 

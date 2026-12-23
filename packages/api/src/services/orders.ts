@@ -4,6 +4,7 @@ import { type DecodedCart, decodeCartMetadata } from "../stripe/cart-metadata.ts
 import type { StripeEvent } from "../stripe/webhook.ts";
 import { codesPlan } from "./checkout-codes.ts";
 import { queueEmailStatement } from "./email.ts";
+import { soldCards } from "./gift-cards.ts";
 import { deliveredStatement, orderFilesPlan } from "./order-files.ts";
 import { earlyEvents } from "./refunds.ts";
 
@@ -53,6 +54,7 @@ interface VariantRow {
   title: string;
   product_title: string;
   requires_shipping: number;
+  gift_card: number;
 }
 
 interface SourceRow {
@@ -100,7 +102,7 @@ async function loadItems(env: Env, brandId: number, cart: DecodedCart | null, su
     const ids = cart.lines.map((l) => l.variantId);
     const variants = (
       await env.DB.prepare(
-        "SELECT v.id, v.product_id, v.sku, v.title, p.title AS product_title, p.requires_shipping " +
+        "SELECT v.id, v.product_id, v.sku, v.title, p.title AS product_title, p.requires_shipping, p.gift_card " +
           "FROM product_variants v JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id " +
           `WHERE v.brand_id = ? AND v.id IN (${placeholders(ids.length)})`,
       )
@@ -207,7 +209,7 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
 
   // What the customer may download, written with the order below.
   const orderId = `ord_${crypto.randomUUID()}`;
-  const files = await orderFilesPlan(env, orderId, digitalItems.map((i) => ({ productId: i.v.product_id, variantId: i.v.id, title: i.v.product_title })));
+  const files = await orderFilesPlan(env, orderId, digitalItems.filter((i) => i.v.gift_card !== 1).map((i) => ({ productId: i.v.product_id, variantId: i.v.id, title: i.v.product_title })));
   for (const title of files.missing) reasons.push(`"${title}" has no file to download: add one to the product, then send the files from this order`);
 
   const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : null;
@@ -215,6 +217,8 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
   reasons.push(...before.reasons);
   const codes = await codesPlan(env, { id: orderId, metadata: session.metadata, currency, subtotalMinor: subtotal, totalMinor: total, email });
   reasons.push(...codes.reasons);
+  // A gift card is money: none is handed out while Stripe says that this payment went back or is disputed.
+  const gifts = soldCards(env, { id: orderId, currency, active: before.reasons.length === 0 }, items.filter((i) => i.v.gift_card === 1));
   const needsReview = reasons.length > 0 ? 1 : 0;
   const note = needsReview ? `Needs review: ${reasons.join("; ")}` : null;
 
@@ -262,9 +266,9 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
   for (const it of items) {
     statements.push(
       env.DB.prepare(
-        "INSERT INTO order_items (id, order_id, brand_id, product_id, variant_id, sku, product_title, variant_title, supplier_sku, quantity, unit_price_minor, unit_cost_usd_minor, requires_shipping) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      ).bind(`oit_${crypto.randomUUID()}`, orderId, brandId, it.v.product_id, it.v.id, it.v.sku, it.v.product_title, it.v.title, it.supplierSku, it.quantity, it.unitMinor, it.costUsd, it.v.requires_shipping),
+        "INSERT INTO order_items (id, order_id, brand_id, product_id, variant_id, sku, product_title, variant_title, supplier_sku, quantity, unit_price_minor, unit_cost_usd_minor, requires_shipping, gift_card) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(`oit_${crypto.randomUUID()}`, orderId, brandId, it.v.product_id, it.v.id, it.v.sku, it.v.product_title, it.v.title, it.supplierSku, it.quantity, it.unitMinor, it.costUsd, it.v.requires_shipping, it.v.gift_card),
     );
   }
 
@@ -279,9 +283,9 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
     ),
   );
 
-  statements.push(...before.statements, ...codes.statements, ...files.statements);
+  statements.push(...before.statements, ...codes.statements, ...files.statements, ...gifts);
   // Add-ons that wait for a delivery hear about it here. Not while a file is missing: then nothing has arrived yet.
-  if (digitalOnly && files.missing.length === 0) statements.push(deliveredStatement(env, orderId, "system"));
+  if (digitalOnly && files.missing.length === 0) statements.push(deliveredStatement(env, orderId, "system", digitalItems.every((i) => i.v.gift_card === 1) ? "Gift card ready to use." : undefined));
 
   // The confirmation email is queued in the same batch as the order, so it exists exactly when the order does; the webhook sends it afterwards.
   if (email) statements.push(queueEmailStatement(env, { kind: "order_confirmation", ref: orderId, to: email, dedupeKey: `order_confirmation:${orderId}` }));

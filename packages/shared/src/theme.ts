@@ -225,6 +225,8 @@ export interface ProductPageData {
 /** What a digital product hands over. File names are not public, so they are not here. */
 export interface DigitalView {
   /** Empty when the owner has not added a file yet. */
+  /** True for a gift card: say that the code appears after the payment, instead of "Digital download". `files` is empty. */
+  giftCard?: true;
   files: { /** "PDF", "ZIP"; "File" when the name has no extension. */ type: string; sizeBytes: number; /** Null: every variant gets it. */ variantId: string | null }[];
 }
 
@@ -281,7 +283,9 @@ export interface OrderPublicView {
   downloads?: { name: string; /** 0 when there is no size to show. */ sizeBytes: number; /** Null when it can no longer be downloaded: show `note` instead of a link. */ url: string | null; /** Why there is no link, or what is left ("4 of 5 downloads left, until 21 January 2027"). */ note: string | null }[];
   /** True when nothing in the order is posted (only files): leave out the delivery address and parcel steps. */
   digitalOnly?: boolean;
-  /** What came off the subtotal (a discount code), as negative amounts. Show one line each between the subtotal and the total. Absent when nothing did. */
+  /** The gift cards this order bought. Show the code large enough to copy, or `note` when there is none. Absent when it bought none. */
+  giftCards?: { /** "ABCD-EFGH-JKMN-PQRS", or null when it cannot be shown here. */ code: string | null; amountMinor: number; note: string | null }[];
+  /** What came off the subtotal (a discount code, gift cards), as negative amounts. Show one line each between the subtotal and the total. Absent when nothing did. */
   adjustments?: { label: string; amountMinor: number }[];
 }
 
@@ -314,7 +318,7 @@ export interface CheckoutPageData {
   addonHtml?: string;
   /** True when the store sells files. Put `data-sf-posted` on the lines about delivery and shipping: the checkout script hides them when the cart holds only files. */
   digital?: true;
-  /** True when the store has a discount code that can be used. Put `<div data-sf-checkout-codes></div>` right after the totals: the checkout script draws the field and what a code takes off in it. */
+  /** True when the store has a discount code or a gift card that can be used. Put `<div data-sf-checkout-codes></div>` right after the totals: the checkout script draws the field and what a code takes off in it. */
   codes?: true;
 }
 

@@ -1,6 +1,7 @@
 import { getBrandId } from "@shopiflare/shared";
 import { z } from "zod";
 import type { Env } from "../env.ts";
+import { orderGiftCards } from "./gift-cards.ts";
 import { orderFilesView } from "./order-files.ts";
 import { SOURCE_SELECT, toSourceView } from "./pricing-admin.ts";
 
@@ -95,7 +96,8 @@ export interface OrderItemSupplier {
  * order.exportBatch ({ id, kind, fileName, createdAt } | null, from export_batch_id) and, per item, `supplier` (the variant's CURRENT primary
  * source, lowest priority, any supplier kind; null when the variant is gone or has no source) and `supplierSkuAtPurchase` (the snapshot).
  * `files` is there only when the order has a digital item: what it may download, and the titles of items with nothing to download.
- * Six queries at most (order, items, events, batch, sources, files), all brand-scoped; sources come in one set-based query.
+ * `giftCards` is there only when the order was paid with one or bought one: { used, sold }, with last characters, never codes.
+ * Seven queries at most (order, items, events, batch, sources, files), all brand-scoped; sources come in one set-based query.
  */
 export async function getOrder(env: Env, orderId: string) {
   const brandId = getBrandId(env);
@@ -132,10 +134,12 @@ export async function getOrder(env: Env, orderId: string) {
     supplierSkuAtPurchase: typeof i["supplier_sku"] === "string" ? i["supplier_sku"] : null,
     supplier: (typeof i["variant_id"] === "string" ? primary.get(i["variant_id"]) : undefined) ?? null,
   }));
-  const digital = itemRows.results.filter((i) => i["requires_shipping"] === 0) as unknown as { product_id: string; variant_id: string; product_title: string }[];
+  const digital = itemRows.results.filter((i) => i["requires_shipping"] === 0 && i["gift_card"] !== 1) as unknown as { product_id: string; variant_id: string; product_title: string }[];
   const files = digital.length > 0 ? await orderFilesView(env, order as unknown as Parameters<typeof orderFilesView>[1], digital) : null;
+  const giftCards = Number(order["gift_card_minor"]) > 0 || itemRows.results.some((i) => i["gift_card"] === 1) ? await orderGiftCards(env, orderId) : null;
   return {
     ...(files ? { files } : {}),
+    ...(giftCards ? { giftCards } : {}),
     order: { ...order, exportBatch: batch ? { id: batch.id, kind: batch.kind, fileName: batch.file_name, createdAt: batch.created_at } : null },
     items,
     events: events.results,

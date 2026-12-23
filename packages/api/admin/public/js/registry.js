@@ -33,6 +33,7 @@ const customers = () => import("./screens/customers.js");
 const inbox = () => import("./screens/inbox.js");
 const analytics = () => import("./screens/analytics.js");
 const store = () => import("./screens/store-pages.js");
+const giftCards = () => import("./screens/gift-cards.js");
 const discounts = () => import("./screens/discounts.js");
 const settings = () => import("./screens/settings.js");
 
@@ -73,6 +74,9 @@ export const PAGES = [
   { id: "marketing.discounts", area: "marketing", path: "/marketing/discounts", label: "Discounts", words: ["discount codes", "coupon", "coupons", "promo code", "promotion", "voucher", "sale", "percent off"], load: discounts },
   { id: "marketing.discountNew", area: "marketing", path: "/marketing/discounts/new", label: "New discount", load: discounts, nav: false, parent: "marketing.discounts" },
   { id: "marketing.discount", area: "marketing", path: "/marketing/discounts/:id", label: "Discount", load: discounts, nav: false, parent: "marketing.discounts" },
+  { id: "marketing.giftCards", area: "marketing", path: "/marketing/gift-cards", label: "Gift cards", words: ["gift card", "voucher", "store credit", "gift certificate"], load: giftCards },
+  { id: "marketing.giftCardNew", area: "marketing", path: "/marketing/gift-cards/new", label: "New gift card", load: giftCards, nav: false, parent: "marketing.giftCards" },
+  { id: "marketing.giftCard", area: "marketing", path: "/marketing/gift-cards/:id", label: "Gift card", load: giftCards, nav: false, parent: "marketing.giftCards" },
   { id: "marketing.google", area: "marketing", path: "/marketing/google", label: "Google Shopping", words: ["merchant center", "merchant centre", "product feed", "ads"], load: settings },
   { id: "marketing.signups", area: "marketing", path: "/marketing/signups", label: "Email sign-ups", words: ["newsletter", "subscribers", "mailing list"], load: inbox },
 
@@ -96,7 +100,7 @@ export const ITEMS = [
   ...S("orders.all", "action", [{ label: "Export orders", words: ["orders csv", "download orders", "export list"], at: "export-list-csv" }]),
   ...S("orders.all", "tab", [{ label: "Orders that need review", words: ["held", "flagged"], query: "tab=review" }, { label: "Refunded orders", words: ["refunds"], query: "tab=refunded" }, { label: "Shipped orders", query: "tab=shipped" }]),
   ...S("orders.fulfilment", "tab", [{ label: "Orders sent to the supplier", words: ["sent to supplier", "sent to dsers", "mark as ordered"], query: "tab=exported" }]),
-  ...S("products.new", "action", [{ label: "Add product", words: ["new product", "create product"], at: "title" }, { label: "Sell a file", words: ["digital product", "digital download", "ebook", "pdf", "upload a file to sell"], at: "digital-product" }]),
+  ...S("products.new", "action", [{ label: "Add product", words: ["new product", "create product"], at: "title" }, { label: "Sell a file", words: ["digital product", "digital download", "ebook", "pdf", "upload a file to sell"], at: "digital-product" }, { label: "Sell gift cards", words: ["gift card product", "voucher product"], at: "gift-card" }]),
   ...S("products.all", "tab", [{ label: "Draft products", query: "tab=draft" }, { label: "Archived products", query: "tab=archived" }, { label: "Products that need attention", query: "tab=attention" }]),
   ...S("products.categoryNew", "action", [{ label: "Add category", words: ["new collection", "create category"], at: "title" }]),
   ...S("products.pricing", "section", [{ label: "Pricing rule", words: ["markup", "margin floor"] }, { label: "Margin report", words: ["profit"] }, { label: "Manual prices", words: ["price override"] }]),
@@ -122,6 +126,8 @@ export const ITEMS = [
   ...S("store.design", "section", [{ label: "Theme colours and options", words: ["accent colour", "typeface", "corners", "font", "style"], query: "page=style", at: "customise", when: "selectableThemes" }]),
   ...S("marketing.discountNew", "action", [{ label: "Add discount", words: ["new discount code", "create coupon", "make a code"], at: "code", role: "owner" }]),
   ...S("marketing.discountNew", "field", [{ label: "Minimum spend", words: ["minimum order"], at: "minimum-spend" }, { label: "Once per customer", words: ["one use each"] }]),
+  ...S("marketing.giftCards", "action", [{ label: "Find a gift card by its code", words: ["look up gift card", "gift card balance", "check a code"], at: "gift-card-code" }]),
+  ...S("marketing.giftCardNew", "action", [{ label: "Make a gift card", words: ["new gift card", "give store credit", "issue gift card"], at: "amount", role: "owner" }]),
   ...S("marketing.google", "field", [{ label: "Merchant Center ID" }]),
   ...S("settings.store", "field", [
     { label: "Store name", words: ["shop name"] }, { label: "Legal name", words: ["company name"] }, { label: "ABN", words: ["business number", "company number"] },

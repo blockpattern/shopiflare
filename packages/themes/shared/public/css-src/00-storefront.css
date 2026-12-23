@@ -78,7 +78,7 @@
 .sf-ck__codebox { padding: 0 0 1rem; }
 .sf-ck__codeform label { display: block; margin-bottom: .375rem; font-size: .9375rem; font-weight: 600; }
 .sf-ck__coderow { display: flex; gap: .5rem; }
-.sf-ck__codein { flex: 1; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem; font: inherit; color: var(--sf-fg); background: var(--sf-bg); border: 1px solid var(--sf-muted); border-radius: var(--sf-radius); }
+.sf-ck__codein { flex: 1; width: 0; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem; font: inherit; color: var(--sf-fg); background: var(--sf-bg); border: 1px solid var(--sf-muted); border-radius: var(--sf-radius); }
 .sf-ck__codein[aria-invalid="true"] { border-color: var(--sf-danger); }
 .sf-ck__codebtn { min-height: 2.75rem; padding: .5rem 1.25rem; font: inherit; font-weight: 600; color: var(--sf-fg); background: none; border: 1px solid var(--sf-fg); border-radius: var(--sf-radius); cursor: pointer; }
 .sf-ck__codebtn:disabled { opacity: .55; cursor: progress; }
@@ -92,6 +92,13 @@
 .sf-ck__sum > :last-child { white-space: nowrap; }
 .sf-ck__codes .sf-ck__linkbtn { margin-left: .25rem; font-size: .875rem; min-height: 1.75rem; }
 .sf-ck__sum--pay { font-size: 1.125rem; font-weight: 600; }
+
+/* ---- gift cards on the order page ---- */
+.giftc { margin: 0 0 1rem; padding: 0; list-style: none; display: grid; gap: .75rem; }
+.giftc li { padding: 1rem 1.25rem; border: 1px solid var(--sf-border); border-radius: var(--sf-radius); }
+.giftc p { margin: 0; }
+.giftc__a { font-weight: 600; font-variant-numeric: tabular-nums; }
+.giftc .giftc__c { margin-top: .25rem; font: 600 clamp(1rem, .7rem + 1.6vw, 1.375rem)/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; user-select: all; }
 
 /* ---- the payment form's states ---- */
 [data-sf-checkout-embed][data-state="ready"] [data-sf-checkout-note] { display: none; }

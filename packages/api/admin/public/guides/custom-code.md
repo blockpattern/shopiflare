@@ -278,7 +278,7 @@ function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const m = (n: number): string => esc(formatMoney(n, ctx.store.currencies.find((c) => c.currency === o.currency)?.symbol ?? `${o.currency} `));
   const t = o.tracking;
   return `<p>Order <strong>${esc(o.reference)}</strong>, delivering to ${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}.</p>
-<ul>${o.items.map((i) => `<li>${esc(i.title)} (${esc(i.variantTitle)}), quantity ${Number(i.quantity)}: ${m(i.unitPriceMinor * i.quantity)}</li>`).join("")}</ul>${(o.adjustments ?? []).map((a) => `<p>${esc(a.label)}: ${m(a.amountMinor)}</p>`).join("")}<p>Total: <strong>${m(o.totalMinor)}</strong> ${esc(o.currency)}</p>
+<ul>${o.items.map((i) => `<li>${esc(i.title)} (${esc(i.variantTitle)}), quantity ${Number(i.quantity)}: ${m(i.unitPriceMinor * i.quantity)}</li>`).join("")}</ul>${(o.giftCards ?? []).map((c) => `<p>Gift card ${m(c.amountMinor)}: <strong>${esc(c.code ?? "")}</strong> ${esc(c.note ?? "")}</p>`).join("")}${(o.adjustments ?? []).map((a) => `<p>${esc(a.label)}: ${m(a.amountMinor)}</p>`).join("")}<p>Total: <strong>${m(o.totalMinor)}</strong> ${esc(o.currency)}</p>
 <ol>${o.timeline.map((x) => `<li${x.current ? ' aria-current="step"' : ""}>${esc(x.label)}${x.done ? " (done)" : ""}</li>`).join("")}</ol>
 ${t && (t.number || t.url) ? `<p>Tracking: ${esc(t.carrier ?? "")} ${t.url ? `<a href="${href(t.url)}" rel="noopener">${esc(t.number || "Track the parcel")}</a>` : esc(t.number)}</p>` : ""}`;
 }

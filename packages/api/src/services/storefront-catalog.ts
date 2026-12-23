@@ -446,6 +446,7 @@ interface ProductRow {
   col_title: string | null;
   tags: string | null;
   requires_shipping: number;
+  gift_card: number;
   files_json: string | null;
 }
 
@@ -493,7 +494,7 @@ export async function getProductPage(env: Env, base: StoreBase, ctx: SiteContext
   const relatedJson = `(SELECT CASE WHEN json_valid(related_json) THEN related_json ELSE '[]' END FROM products WHERE brand_id = ? AND slug = ?${live})`;
   const [prodRes, varRes, mediaRes, contentRes, relRes, sibRes] = await env.DB.batch([
     env.DB.prepare(
-      "SELECT p.id, p.slug, p.title, p.subtitle, p.description_html, p.specs_json, p.highlights_json, p.delivery_note, p.page_layout_json, p.seo_title, p.seo_description, p.tags, c.slug AS col_slug, c.title AS col_title, p.requires_shipping, " +
+      "SELECT p.id, p.slug, p.title, p.subtitle, p.description_html, p.specs_json, p.highlights_json, p.delivery_note, p.page_layout_json, p.seo_title, p.seo_description, p.tags, c.slug AS col_slug, c.title AS col_title, p.requires_shipping, p.gift_card, " +
         // The files of a digital product, read with the product: no query of their own, and none of this for a product that is posted.
         "CASE WHEN p.requires_shipping = 0 THEN (SELECT json_group_array(json_object('n', f.name, 's', f.size_bytes, 'v', f.variant_id)) FROM product_files f " +
         "WHERE f.brand_id = p.brand_id AND f.product_id = p.id AND f.state = 'ready' AND f.removed_at IS NULL) END AS files_json " +
@@ -604,7 +605,7 @@ export async function getProductPage(env: Env, base: StoreBase, ctx: SiteContext
     related: (related.length > 0 ? related : siblings).map(toCard),
     layout,
     relatedBySection,
-    ...(digital ? { digital: { files: digitalFiles(p.files_json) } } : {}),
+    ...(digital ? { digital: { files: digitalFiles(p.files_json), ...(p.gift_card === 1 ? { giftCard: true as const } : {}) } } : {}),
   };
 }
 

@@ -5,6 +5,7 @@ import { ServiceError } from "../errors.ts";
 import type { StripeEvent } from "../stripe/webhook.ts";
 import { Actor, auditStatement, newId, notFound } from "./audit.ts";
 import { STRIPE_API_BASE, STRIPE_API_VERSION } from "./checkout.ts";
+import { openSoldCards } from "./gift-cards.ts";
 import { minorToDecimal } from "./customers-orders.ts";
 
 // Refunds through Stripe's Refunds API with plain `fetch` (no SDK).
@@ -71,10 +72,12 @@ interface OrderForRefund {
   total_minor: number;
   refunded_minor: number;
   stripe_payment_intent_id: string | null;
+  gift_card_minor: number;
+  gift_card_refunded_minor: number;
 }
 
 async function loadOrder(env: Env, orderId: string): Promise<OrderForRefund> {
-  const order = await env.DB.prepare("SELECT id, currency, total_minor, refunded_minor, stripe_payment_intent_id FROM orders WHERE brand_id = ? AND id = ?")
+  const order = await env.DB.prepare("SELECT id, currency, total_minor, refunded_minor, stripe_payment_intent_id, gift_card_minor, gift_card_refunded_minor FROM orders WHERE brand_id = ? AND id = ?")
     .bind(getBrandId(env), orderId)
     .first<OrderForRefund>();
   if (!order) throw notFound("order");
@@ -89,7 +92,8 @@ export async function listRefunds(env: Env, orderId: string) {
       .all<RefundRow>()
   ).results;
   const refundable = Math.max(0, order.total_minor - order.refunded_minor);
-  const cannot = !order.stripe_payment_intent_id ? "no_payment_reference" : refundable === 0 ? "fully_refunded" : !env.STRIPE_SECRET_KEY ? "stripe_not_configured" : null;
+  // A free order (a code covered it all) has no payment, and nothing is wrong with that.
+  const cannot = order.total_minor === 0 ? "nothing_paid" : !order.stripe_payment_intent_id ? "no_payment_reference" : refundable === 0 ? "fully_refunded" : !env.STRIPE_SECRET_KEY ? "stripe_not_configured" : null;
   return {
     orderId,
     currency: order.currency,
@@ -98,6 +102,8 @@ export async function listRefunds(env: Env, orderId: string) {
     refundableMinor: refundable,
     canRefund: cannot === null,
     cannotRefundReason: cannot,
+    /** Only for an order that was partly or wholly paid with gift cards: that part goes back on them (`POST /orders/:id/gift-card-refund`). */
+    ...(order.gift_card_minor > 0 ? { giftCardMinor: order.gift_card_minor, giftCardRefundedMinor: order.gift_card_refunded_minor, giftCardRefundableMinor: Math.max(0, order.gift_card_minor - order.gift_card_refunded_minor) } : {}),
     refunds: rows.map(toView),
   };
 }
@@ -106,14 +112,14 @@ export async function listRefunds(env: Env, orderId: string) {
 const COUNTED_REFUNDS =
   "(SELECT COALESCE(SUM(r.amount_minor), 0) FROM refunds r WHERE r.order_id = orders.id AND r.brand_id = orders.brand_id AND (r.status = 'succeeded' OR (r.status = 'pending' AND r.stripe_refund_id IS NOT NULL)))";
 
-/** Updates `refunded_minor` and `payment_status` from the refunds table. `max` never lowers the total (webhook order is not guaranteed). */
-function syncOrderStatement(env: Env, orderId: string, mode: "max" | "exact", stripeReportedMinor = 0): D1PreparedStatement {
+/** "Refunded" means everything went back: what Stripe took and what gift cards paid (services/gift-cards-admin.ts). Updates `refunded_minor` and `payment_status` from the refunds table. `max` never lowers the total (webhook order is not guaranteed). */
+export function syncOrderStatement(env: Env, orderId: string, mode: "max" | "exact", stripeReportedMinor = 0): D1PreparedStatement {
   const next = mode === "max" ? `MAX(refunded_minor, ${COUNTED_REFUNDS}, ${Math.max(0, Math.trunc(stripeReportedMinor))})` : COUNTED_REFUNDS;
   return env.DB.prepare(
     `UPDATE orders SET refunded_minor = ${next}, ` +
-      `payment_status = CASE WHEN ${next} >= total_minor AND total_minor > 0 THEN 'refunded' ` +
-      `WHEN ${next} > 0 AND payment_status != 'disputed' THEN 'partially_refunded' ` +
-      `WHEN ${next} = 0 AND payment_status IN ('refunded', 'partially_refunded') THEN 'paid' ELSE payment_status END, ` +
+      `payment_status = CASE WHEN ${next} + gift_card_refunded_minor >= total_minor + gift_card_minor AND total_minor + gift_card_minor > 0 THEN 'refunded' ` +
+      `WHEN ${next} + gift_card_refunded_minor > 0 AND payment_status != 'disputed' THEN 'partially_refunded' ` +
+      `WHEN ${next} + gift_card_refunded_minor = 0 AND payment_status IN ('refunded', 'partially_refunded') THEN 'paid' ELSE payment_status END, ` +
       "updated_at = datetime('now') WHERE brand_id = ? AND id = ?",
   ).bind(getBrandId(env), orderId);
 }
@@ -259,7 +265,7 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.length > 
 const int = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) ? v : null);
 
 async function orderByPaymentIntent(env: Env, paymentIntent: string): Promise<OrderForRefund | null> {
-  return env.DB.prepare("SELECT id, currency, total_minor, refunded_minor, stripe_payment_intent_id FROM orders WHERE brand_id = ? AND stripe_payment_intent_id = ?")
+  return env.DB.prepare("SELECT id, currency, total_minor, refunded_minor, stripe_payment_intent_id, gift_card_minor, gift_card_refunded_minor FROM orders WHERE brand_id = ? AND stripe_payment_intent_id = ?")
     .bind(getBrandId(env), paymentIntent)
     .first<OrderForRefund>();
 }
@@ -295,6 +301,10 @@ export async function earlyEvents(env: Env, order: { id: string; paymentIntent: 
   return { reasons, statements };
 }
 
+/** Holds an order for review and adds the reason to its note. */
+const reviewStatement = (env: Env, orderId: string, why: string): D1PreparedStatement =>
+  env.DB.prepare("UPDATE orders SET needs_review = 1, note = CASE WHEN note IS NULL OR note = '' THEN ? ELSE note || char(10) || ? END, updated_at = datetime('now') WHERE brand_id = ? AND id = ?").bind(`Needs review: ${why}`, `Needs review: ${why}`, getBrandId(env), orderId);
+
 /** `charge.refunded`: Stripe's `amount_refunded` is the running total, so the update is absolute and safe to replay or reorder. */
 export async function handleChargeRefunded(event: StripeEvent, env: Env): Promise<D1PreparedStatement[]> {
   const charge = event.data?.object ?? {};
@@ -326,6 +336,9 @@ export async function handleChargeRefunded(event: StripeEvent, env: Env): Promis
   );
   statements.push(syncOrderStatement(env, order.id, "max", Math.min(refunded, order.total_minor)));
   if (refunded > order.refunded_minor) {
+    // Money of a sold gift card went back while the card can still be spent. Refunds made in this admin ask about it before they start.
+    const open = (await env.DB.prepare("SELECT 1 AS ok FROM refunds WHERE brand_id = ? AND order_id = ? AND status = 'pending' AND stripe_refund_id IS NULL LIMIT 1").bind(brandId, order.id).first()) ? "" : await openSoldCards(env, order.id);
+    if (open) statements.push(reviewStatement(env, order.id, open));
     statements.push(
       env.DB.prepare("INSERT INTO order_events (id, order_id, brand_id, type, message, actor) VALUES (?, ?, ?, 'refund_synced', ?, 'stripe')").bind(
         newId("oev"), order.id, brandId, `Stripe reports ${minorToDecimal(refunded, order.currency)} ${order.currency} refunded in total`,
@@ -348,7 +361,8 @@ export async function handleDisputeCreated(event: StripeEvent, env: Env): Promis
   const amount = int(dispute["amount"]);
   const dueBy = int((dispute["evidence_details"] as { due_by?: unknown } | undefined)?.due_by);
   const due = dueBy ? new Date(dueBy * 1000).toISOString().slice(0, 10) : null;
-  const text = `Dispute opened (${reason})${amount !== null ? `, ${minorToDecimal(amount, order.currency)} ${order.currency}` : ""}${due ? `; evidence due ${due}` : ""}. Respond in the Stripe Dashboard.`;
+  const sold = await openSoldCards(env, order.id);
+  const text = `Dispute opened (${reason})${amount !== null ? `, ${minorToDecimal(amount, order.currency)} ${order.currency}` : ""}${due ? `; evidence due ${due}` : ""}. Respond in the Stripe Dashboard.${sold ? ` ${sold}` : ""}`;
   return [
     env.DB.prepare(
       "UPDATE orders SET payment_status = CASE WHEN payment_status = 'refunded' THEN payment_status ELSE 'disputed' END, needs_review = 1, " +

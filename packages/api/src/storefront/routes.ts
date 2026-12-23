@@ -9,6 +9,7 @@ import { RULES, clientAddress, hitRateLimit } from "../services/storefront-ratel
 import { breadcrumbLd, buildSitemap, robotsTxt } from "../services/storefront-seo.ts";
 import { toIso } from "../services/storefront-util.ts";
 import { codesOffered } from "../services/checkout-codes.ts";
+import { withoutSecrets } from "../services/gift-cards.ts";
 import { downloadFile } from "../services/order-files.ts";
 import { getOrderBySession, getOrderByToken, lookupOrderToken, SESSION_PATTERN } from "../services/tracking.ts";
 import { html, readBody, redirect, wantsHtml } from "./http.ts";
@@ -411,6 +412,9 @@ async function handlePost(route: Route, request: Request, env: Env, deps: SiteDe
     // A miss, a wrong email and a malformed reference all produce the same response (never reveal which part was wrong).
     const token = await lookupOrderToken(env, base, reference, email);
     if (!token) return form(GENERIC_TRACK_ERROR, reference, 200);
+    // An order number and an email are not enough to be handed gift card codes, nor the link of the page that has them.
+    const order = await getOrderByToken(env, base, token);
+    if (order?.giftCards) return html(theme.trackResult(ctx, { meta: noindexMeta(ctx, `Order ${order.reference}`, "Order status.", "/track"), order: withoutSecrets(order) }), 200, PRIVATE);
     return redirect(`/order/${encodeURIComponent(token)}`, 303);
   }
 

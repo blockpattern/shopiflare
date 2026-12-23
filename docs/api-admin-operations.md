@@ -93,14 +93,15 @@ For the tab badges: `{ "total": 128, "byFulfillment": { "unfulfilled": 6, ... },
 ### `GET /api/admin/order-export`
 Same filters as `order-search` (no cursor). Responds with a **CSV file** (`text/csv`, `Content-Disposition: attachment`), newest first, at most 500 rows
 (`X-Export-Truncated: 1` when more matched). Columns: Order, Date, Name, Email, Country, Currency, Total, Total (minor units), Refunded (minor units),
-Payment, Fulfilment, Needs review, Tracking number, Tracking carrier, Subtotal (minor units), Discount code, Discount (minor units). Cells are formula-injection safe. Use a normal link/`window.location` (GET).
+Payment, Fulfilment, Needs review, Tracking number, Tracking carrier, Subtotal (minor units), Discount code, Discount (minor units), Gift card (minor units), Put back on gift card (minor units). Cells are formula-injection safe. Use a normal link/`window.location` (GET).
 
 ### `GET /api/admin/orders/:id/notes` / `POST /api/admin/orders/:id/notes`
 Internal notes (append-only; stored as `order_events` rows of type `note`, never shown to customers).
 `POST { "note": "Customer asked to hold" }` (1-1000 chars) -> `{ "note": { "id", "message", "actor", "createdAt" } }`. `GET` -> `{ "notes": [same, newest first] }`. 404 `not_found`.
 
 ### `GET /api/admin/orders/:id/refunds`
-`{ "orderId", "currency", "totalMinor", "refundedMinor", "refundableMinor", "canRefund": true, "cannotRefundReason": null | "no_payment_reference" | "fully_refunded" | "stripe_not_configured",
+`{ "orderId", "currency", "totalMinor", "refundedMinor", "refundableMinor", "canRefund": true, "cannotRefundReason": null | "no_payment_reference" | "fully_refunded" | "stripe_not_configured" | "nothing_paid" (nothing was paid by card),
+   "giftCardMinor", "giftCardRefundedMinor", "giftCardRefundableMinor" (these three only when a gift card paid for part of the order),
    "refunds": [{ "id", "stripeRefundId", "amountMinor", "currency", "reason", "status": "pending"|"succeeded"|"failed", "inFlight": false, "actor", "createdAt" }] }`
 
 ### `POST /api/admin/orders/:id/refunds`  (owner)
@@ -133,6 +134,21 @@ Discount = { "id", "code": "WELCOME10", "kind": "percent"|"amount", "percentBp":
              "state": "on"|"scheduled"|"ended"|"used_up"|"off", "uses": 3, "held": 1, "takenOff": [{ "currency", "orders", "amountMinor" }], "createdAt" }
 ```
 Days are in the store's time zone. `state`, `uses`, `held` (in checkouts that are open now) and `takenOff` (paid orders) are read only. Raw order rows have `discount_minor` and `discount_code`.
+
+### Gift cards
+[discounts-and-gift-cards.md](discounts-and-gift-cards.md) says how they work. Anybody on the staff can read; changes are the owner's. Answers never have a whole code, except the one to the owner who makes a card.
+- `GET /gift-cards?q=&state=usable|empty|off&cursor=&limit=` -> `{ "cards": [Card], "nextCursor", "outstanding": [{ "currency", "cards", "balanceMinor" }] }`. `q`: the last 4 characters, or the start of the recipient's email.
+- `POST /gift-cards/find` `{ "code" }` -> `{ "id" }` or 404. A POST, so the code is in no address or log.
+- `POST /gift-cards` (owner) `{ "currency", "amountMinor", "recipientEmail"?, "message"?, "reason"? }` -> `{ "card", "entries", "code": "ABCD-EFGH-JKMN-PQRS", "email": { "status", "error"? } | null }`. `409 email_not_configured`.
+- `GET /gift-cards/:id` -> `{ "card": Card, "entries": [{ "kind", "amountMinor", "balanceMinor", "order", "reason", "actor", "createdAt" }] }`, newest first. `kind`: `issued`, `used`, `refund`, `adjust`, `off`, `on`, `sent`.
+- `PATCH /gift-cards/:id` (owner) `{ "active", "reason"? }`. `POST /gift-cards/:id/send` (owner) `{ "email" }`.
+- `POST /gift-cards/:id/adjust` (owner) `{ "amountMinor": -500, "reason" }`. `409 not_enough` (`availableMinor`): more than is on the card, or it is in an open checkout.
+- `POST /orders/:id/gift-card-refund` (owner) `{ "amountMinor"?, "note"? }` -> `{ "amountMinor", "order": { giftCardRefundedMinor, giftCardRefundableMinor, paymentStatus } }`. `409 fully_refunded`, `amount_exceeds_refundable`, `refund_in_progress`.
+```
+Card = { "id", "last4", "currency", "initialMinor", "balanceMinor", "heldMinor", "active", "recipientEmail", "message", "order": { "id", "reference" } | null, "createdBy", "createdAt" }
+```
+`GET /orders/:id` has `giftCards: { used: [{ id, last4, currency, active, amountMinor, refundedMinor }], sold: [{ id, last4, currency, initialMinor, balanceMinor, active }] }` when the order paid with one or bought one.
+Products take `giftCard: true` (also in `GET /products/:id`); it sets `requiresShipping` to false.
 
 ### Files of an order (digital products)
 `GET /orders/:id` has `files: { files: [{ id, name, sizeBytes, used, limit, expiresAt, state }], missing: [titles] }` when the order has a digital item, and

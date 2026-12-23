@@ -80,7 +80,7 @@ function normFull(r) {
   for (const [kind, k] of Object.entries(CONTENT_KEYS)) for (const c of (r.content && r.content[k]) || []) content.push({ id: c.id, key: uid(), kind, title: c.title || "", bodyHtml: c.bodyHtml || "" });
   return {
     id: p.id, slug: p.slug || "", title: p.title || "", subtitle: p.subtitle || "", descriptionHtml: p.descriptionHtml || "",
-    collectionId: p.collectionId || "", status: p.status || "draft", featured: !!p.featured, digital: p.requiresShipping === false,
+    collectionId: p.collectionId || "", status: p.status || "draft", featured: !!p.featured, digital: p.requiresShipping === false, giftCard: p.giftCard === true,
     tags: asArray(p.tags), related: (p.related || []).map((x) => (typeof x === "string" ? { id: x, title: x } : { id: x.id, title: x.title || x.slug || x.id })),
     deliveryNote: p.deliveryNote || "", seoTitle: p.seoTitle || "", seoDescription: p.seoDescription || "",
     specs: (p.specs || []).map((s) => ({ key: uid(), label: s.label || "", value: s.value || "" })),
@@ -96,7 +96,7 @@ const nul = (s) => (String(s ?? "").trim() === "" ? null : String(s).trim());
 const productBody = (d) => ({
   title: d.title.trim(), slug: d.slug.trim(), subtitle: nul(d.subtitle), descriptionHtml: d.descriptionHtml, collectionId: d.collectionId || null,
   tags: d.tags, related: d.related.map((r) => r.id), deliveryNote: nul(d.deliveryNote), seoTitle: nul(d.seoTitle), seoDescription: nul(d.seoDescription),
-  featured: d.featured, requiresShipping: !d.digital, specs: d.specs.filter((s) => s.label.trim() || s.value.trim()).map((s) => ({ label: s.label.trim(), value: s.value.trim() })), highlights: d.highlights.map((t) => t.text.trim()).filter(Boolean),
+  featured: d.featured, requiresShipping: !d.digital, giftCard: d.giftCard, specs: d.specs.filter((s) => s.label.trim() || s.value.trim()).map((s) => ({ label: s.label.trim(), value: s.value.trim() })), highlights: d.highlights.map((t) => t.text.trim()).filter(Boolean),
 });
 const VARIANT_FIELDS = ["sku", "title", "option1Name", "option1Value", "option2Name", "option2Value", "inStock", "baseUsdMinor"];
 const variantFields = (v) => ({ sku: v.sku.trim(), title: v.title.trim(), option1Name: nul(v.option1Name), option1Value: nul(v.option1Value), option2Name: nul(v.option2Name), option2Value: nul(v.option2Value), inStock: v.inStock, baseUsdMinor: v.baseUsdMinor });
@@ -131,7 +131,7 @@ async function buildEditor(ctx, id) {
   const floorBp = (rule && rule.marginFloorBp) || 2000;
   const baseCur = currencies.find((c) => c.isBase) || { currency: BASE, symbol: "$", rateMicro: 1000000, step: 1, ending: 0, isBase: true };
 
-  let draft = loaded ? normFull(loaded) : { id: null, slug: "", title: "", subtitle: "", descriptionHtml: "", collectionId: "", status: "draft", featured: false, digital: false, tags: [], related: [], deliveryNote: "", seoTitle: "", seoDescription: "", specs: [], highlights: [], variants: [], media: [], content: [], problems: [], dsers: null };
+  let draft = loaded ? normFull(loaded) : { id: null, slug: "", title: "", subtitle: "", descriptionHtml: "", collectionId: "", status: "draft", featured: false, digital: false, giftCard: false, tags: [], related: [], deliveryNote: "", seoTitle: "", seoDescription: "", specs: [], highlights: [], variants: [], media: [], content: [], problems: [], dsers: null };
   const replacer = (k, v) => (k === "key" || k === "problems" || k === "dsers" ? undefined : v);
   const makeSaved = (d) => ({ product: productBody(d), variants: clone(d.variants), media: clone(d.media), content: clone(d.content) });
   let saved = makeSaved(draft);
@@ -448,6 +448,7 @@ async function buildEditor(ctx, id) {
   const filesUi = digitalSection({
     getDraft: () => draft,
     onSwitch: (on) => { draft.digital = on; showPosted(); renderVariants(); renderActions(); touch(); },
+    onGift: (on) => { draft.giftCard = draft.digital = on; showPosted(); renderVariants(); renderActions(); touch(); },
     // Files are saved on their own, so ask the server again what still stands in the way of publishing.
     onFiles: () => X.get(draft.id).then((r) => { serverProblems = (r.publish && r.publish.problems) || []; renderBanner(); }).catch(() => {}),
   });

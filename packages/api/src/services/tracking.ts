@@ -1,6 +1,7 @@
 import { getBrandId } from "@shopiflare/shared";
 import type { OrderPublicView } from "@shopiflare/shared";
 import type { Env } from "../env.ts";
+import { publicGiftCards } from "./gift-cards.ts";
 import { publicDownloads } from "./order-files.ts";
 import type { StoreBase } from "./storefront-context.ts";
 import { countryName, mediaRef, toIso } from "./storefront-util.ts";
@@ -23,6 +24,7 @@ interface OrderRow {
   total_minor: number;
   discount_minor: number;
   discount_code: string | null;
+  gift_card_minor: number;
   customer_email: string;
   customer_name: string;
   ship_city: string;
@@ -39,6 +41,7 @@ interface ItemRow {
   product_id: string;
   variant_id: string;
   requires_shipping: number;
+  gift_card: number;
   product_title: string;
   variant_title: string;
   quantity: number;
@@ -54,7 +57,7 @@ interface EventRow {
 }
 
 const ORDER_COLUMNS =
-  "o.id, o.number, o.public_token, o.created_at, o.currency, o.subtotal_minor, o.total_minor, o.discount_minor, o.discount_code, o.customer_email, o.customer_name, o.ship_city, o.ship_country, o.fulfillment_status, o.payment_status, o.requires_shipping, o.tracking_number, o.tracking_carrier, o.shipped_at";
+  "o.id, o.number, o.public_token, o.created_at, o.currency, o.subtotal_minor, o.total_minor, o.discount_minor, o.discount_code, o.gift_card_minor, o.customer_email, o.customer_name, o.ship_city, o.ship_country, o.fulfillment_status, o.payment_status, o.requires_shipping, o.tracking_number, o.tracking_carrier, o.shipped_at";
 
 type Where = { sql: string; value: string };
 
@@ -65,7 +68,7 @@ async function loadOrder(env: Env, base: StoreBase, where: Where): Promise<Order
   const [orderRes, itemRes, eventRes] = await env.DB.batch([
     env.DB.prepare(`SELECT ${ORDER_COLUMNS} FROM orders o WHERE o.brand_id = ? AND o.${where.sql}`).bind(brandId, where.value),
     env.DB.prepare(
-      `SELECT oi.product_id, oi.variant_id, oi.requires_shipping, oi.product_title, oi.variant_title, oi.quantity, oi.unit_price_minor, ${img("r2_key")} AS img_key, ${img("external_url")} AS img_url, ${img("alt_text")} AS img_alt ` +
+      `SELECT oi.product_id, oi.variant_id, oi.requires_shipping, oi.gift_card, oi.product_title, oi.variant_title, oi.quantity, oi.unit_price_minor, ${img("r2_key")} AS img_key, ${img("external_url")} AS img_url, ${img("alt_text")} AS img_alt ` +
         `FROM order_items oi WHERE oi.brand_id = ? AND oi.order_id = ${idOf} ORDER BY oi.rowid LIMIT 100`,
     ).bind(brandId, brandId, where.value),
     env.DB.prepare(
@@ -76,8 +79,9 @@ async function loadOrder(env: Env, base: StoreBase, where: Where): Promise<Order
   if (!o || !o.public_token) return null;
   const items = (itemRes as D1Result<ItemRow>).results;
   const view = toPublicView(base, o, items, (eventRes as D1Result<EventRow>).results);
-  const digital = items.filter((i) => i.requires_shipping === 0);
+  const digital = items.filter((i) => i.requires_shipping === 0 && i.gift_card !== 1);
   if (digital.length > 0) view.downloads = await publicDownloads(env, { id: o.id, public_token: o.public_token, payment_status: o.payment_status, fulfillment_status: o.fulfillment_status }, digital);
+  if (items.some((i) => i.gift_card === 1)) view.giftCards = await publicGiftCards(env, o.id);
   if (o.requires_shipping === 0) {
     view.digitalOnly = true;
     // Nothing travels: no address, and no parcel steps unless the order was cancelled.
@@ -174,8 +178,11 @@ function toPublicView(base: StoreBase, o: OrderRow, items: ItemRow[], events: Ev
 }
 
 /** What came off an order's subtotal, for its page and its email. */
-export function orderAdjustments(o: { discount_minor: number; discount_code: string | null }): NonNullable<OrderPublicView["adjustments"]> {
-  return o.discount_minor > 0 ? [{ label: `Discount${o.discount_code ? ` (${o.discount_code})` : ""}`, amountMinor: -o.discount_minor }] : [];
+export function orderAdjustments(o: { discount_minor: number; discount_code: string | null; gift_card_minor: number }): NonNullable<OrderPublicView["adjustments"]> {
+  return [
+    ...(o.discount_minor > 0 ? [{ label: `Discount${o.discount_code ? ` (${o.discount_code})` : ""}`, amountMinor: -o.discount_minor }] : []),
+    ...(o.gift_card_minor > 0 ? [{ label: "Paid with gift card", amountMinor: -o.gift_card_minor }] : []),
+  ];
 }
 
 export async function getOrderByToken(env: Env, base: StoreBase, token: string): Promise<OrderPublicView | null> {

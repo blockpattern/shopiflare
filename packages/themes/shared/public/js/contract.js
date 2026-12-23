@@ -153,7 +153,7 @@ export const TEXT = {
   ckReload: "Reload the page",
   ckNotConfigured: (support) => `Checkout is not available yet. Please try again later${support ? ` or email ${support}` : ""}.`,
   // codes at checkout
-  codeLabel: "Discount code",
+  codeLabel: "Discount code or gift card",
   codeApply: "Apply",
   codeToPay: "To pay",
   codeApplied: "Code added.",

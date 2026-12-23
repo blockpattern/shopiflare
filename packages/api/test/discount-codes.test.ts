@@ -157,7 +157,7 @@ describe("what a code allows", () => {
     await make({ code: "OTHER" });
     const c = (await quote(["WELCOME10", "OTHER"])).codes!;
     expect([c.applied.map((a) => a.code), c.problems.map((p) => p.error)]).toEqual([["WELCOME10"], ["one_discount"]]);
-    expect((await refused(s.checkout(MAX, { codes: ["WELCOME10", "OTHER"] }))).code).toBe("invalid_cart");
+    expect((await refused(s.checkout(MAX, { codes: ["WELCOME10", "OTHER"] }))).extra.code).toBe("OTHER");
   });
   it("never leaves less to pay than a card can take", async () => {
     await make({ kind: "amount", percentBp: null, amounts: { AUD: 19950 } });
@@ -339,8 +339,8 @@ describe("the admin", () => {
     await make();
     const o = await s.pay((await s.checkout(MAX, { codes: ["WELCOME10"] })).sessionId);
     const csv = await (await s.h.call("GET", "/api/admin/order-export")).text();
-    expect(csv.split("\r\n")[0]).toMatch(/Tracking carrier,Subtotal \(minor units\),Discount code,Discount \(minor units\)$/);
-    expect(csv.split("\r\n")[1]).toMatch(/,19999,WELCOME10,2000$/);
+    expect(csv.split("\r\n")[0]).toMatch(/Tracking carrier,Subtotal \(minor units\),Discount code,Discount \(minor units\),Gift card \(minor units\),Put back on gift card \(minor units\)$/);
+    expect(csv.split("\r\n")[1]).toMatch(/,19999,WELCOME10,2000,0,0$/);
     expect((await s.admin("GET", `/orders/${o.id}/refunds`)).body.refundableMinor).toBe(17999);
   });
 });

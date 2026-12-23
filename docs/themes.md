@@ -364,3 +364,10 @@ Both optional and absent in a store that uses no codes, so a theme without them 
   `.sf-ck__sum`; the shared stylesheet makes them follow your `--sf-*` colours.
 - `OrderPublicView.adjustments?: { label: string; amountMinor: number }[]`. On the confirmation and order pages, one line for each between the subtotal and
   the total. The amounts are negative. Without these lines, the subtotal and the total of such an order do not add up on your page.
+
+## Gift cards
+Optional too. A store that sells none has none of these.
+- `ProductPageData.digital.giftCard?: true`. Say "Gift card" and that the code appears after the payment, instead of "Digital download".
+- `OrderPublicView.giftCards?: { code: string | null; amountMinor: number; note: string | null }[]`. On the confirmation and order pages, show each code in plain text that is
+  easy to select, with its amount, and `note` when there is one. **A theme without this hides from buyers what they paid for** (they still get it by email), so add it
+  before you sell gift cards.

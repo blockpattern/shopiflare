@@ -91,3 +91,6 @@ Checked on 2026-11-30 against docs.stripe.com (webhooks, Checkout Session create
       the delivery address, and sends `checkout.session.completed` (note its `payment_status`; the code takes any status when the total is 0); (3) `max_redemptions=1` counts when the session is
       paid, not when it is made, and `redeem_by` a day after the session does no harm; (4) expiring a session while its card payment is being confirmed is refused; the form of an expired session
       says so; (5) `checkout.session.expired` arrives; (6) the smallest payment in a currency that is not the payout currency; (7) used coupons pile up under Product catalogue > Coupons.
+- [ ] Gift cards: (1) a real order that buys one and one that pays with one, by card and with nothing left to pay; (2) on real D1, `CHECK (balance_minor >= 0)` failing inside a batch undoes the
+      whole batch (the webhook then answers 500 and Stripe tries again); (3) Google's rules for gift card products, before anybody sends them to Merchant Center
+      (support.google.com/merchants/answer/6150006, read 2026-12-24: bank-branded prepaid cards are not allowed, some others are; not clear for a store's own card, so they are left out).

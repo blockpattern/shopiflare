@@ -14,7 +14,7 @@ export const BACKUP_TABLES = [
   "product_variants", "variant_prices", "price_history", "suppliers", "variant_sources", "orders", "order_items", "order_events",
   "export_batches", "export_profiles", "pages", "nav_items", "content_blocks", "staff", "audit_log", "daily_stats", "refunds",
   "contact_messages", "email_signups", "media_assets", "merchant_center", "merchant_offers", "addon_migrations", "addon_state", "email_optouts", "store_events",
-  "product_files", "order_files", "discount_codes", "discount_uses",
+  "product_files", "order_files", "discount_codes", "discount_uses", "gift_cards", "gift_card_entries", "gift_card_holds",
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 

@@ -27,7 +27,7 @@ const QuoteSchema = z.object({
     .min(1)
     .max(MAX_CART_LINES),
   currency: z.string().regex(/^[A-Z]{3}$/),
-  /** Discount codes to price. The checkout checks them again. */
+  /** Discount codes and gift cards to price. The checkout checks them again. */
   codes: z.array(z.string().trim().min(1).max(64)).max(MAX_CODES + 1).optional(),
   /** This browser's own open checkout, so that what it holds does not count against it. */
   replaces: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
@@ -61,7 +61,7 @@ export interface CartQuote {
   /** Set when everything in the cart is a file: nothing is posted. Absent otherwise. */
   digitalOnly?: true;
   /** Only when the request had codes: what they take off, what is wrong with the others, and what is left to pay. */
-  codes?: { applied: { kind: string; code: string; label: string; amountMinor: number }[]; problems: CodeProblem[]; discountMinor: number; totalMinor: number };
+  codes?: { applied: { kind: string; code: string; label: string; amountMinor: number }[]; problems: CodeProblem[]; discountMinor: number; giftCardMinor: number; totalMinor: number; note?: string };
 }
 
 interface Row {
@@ -72,6 +72,7 @@ interface Row {
   status: string;
   in_stock: number;
   requires_shipping: number;
+  gift_card: number;
   amount_minor: number | null;
   img_key: string | null;
   img_url: string | null;
@@ -93,7 +94,7 @@ export async function quoteCart(env: Env, rawInput: unknown): Promise<CartQuote>
   const [curRes, rowRes] = await env.DB.batch([
     env.DB.prepare("SELECT symbol FROM brand_currencies WHERE brand_id = ? AND currency = ? AND enabled = 1").bind(brandId, currency),
     env.DB.prepare(
-      `SELECT v.id, v.title AS variant_title, p.slug AS product_slug, p.title AS product_title, p.status, p.requires_shipping, v.in_stock, pr.amount_minor, ` +
+      `SELECT v.id, v.title AS variant_title, p.slug AS product_slug, p.title AS product_title, p.status, p.requires_shipping, p.gift_card, v.in_stock, pr.amount_minor, ` +
         `${img("r2_key")} AS img_key, ${img("external_url")} AS img_url, ${img("alt_text")} AS img_alt ` +
         "FROM product_variants v JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id " +
         "LEFT JOIN variant_prices pr ON pr.variant_id = v.id AND pr.brand_id = v.brand_id AND pr.currency = ? " +
@@ -108,7 +109,7 @@ export async function quoteCart(env: Env, rawInput: unknown): Promise<CartQuote>
   const lines: QuoteLine[] = ids.map((id) => {
     const r = byId.get(id);
     // One file is one file, however many times it is in the cart: the order would hand it out once.
-    const digital = r?.requires_shipping === 0;
+    const digital = r?.requires_shipping === 0 && r.gift_card !== 1; // each unit of a gift card is a card of its own
     const quantity = digital ? 1 : quantities.get(id)!;
     if (!r || r.status !== "active") {
       return { variantId: id, productSlug: null, title: "Item no longer available", variantTitle: "", quantity, unitAmountMinor: null, lineTotalMinor: null, available: false, reason: "removed", image: null };

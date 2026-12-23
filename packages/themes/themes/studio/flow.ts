@@ -49,6 +49,12 @@ function files(o: OrderPublicView): string {
   return `<h2 class="flow__h2">Your files</h2><ul class="files">${o.downloads.map((f) => `<li><div><p class="files__t">${esc(f.name)}</p>${f.sizeBytes > 0 ? `<p class="small muted">${formatBytes(f.sizeBytes)}</p>` : ""}${f.note ? `<p class="small">${esc(f.note)}</p>` : ""}</div>${f.url ? `<a class="btn" href="${esc(href(f.url))}" aria-label="Download ${esc(f.name)}">Download</a>` : ""}</li>`).join("")}</ul>`;
 }
 
+/** The gift cards the order bought: the code, ready to copy. */
+function giftCardsView(o: OrderPublicView, m: (n: number) => string): string {
+  if (!o.giftCards?.length) return "";
+  return `<h2 class="flow__h2">${o.giftCards.length === 1 ? "Your gift card" : "Your gift cards"}</h2><ul class="giftc">${o.giftCards.map((c) => `<li><p class="giftc__a">${m(c.amountMinor)}</p>${c.code ? `<p class="giftc__c">${esc(c.code)}</p>` : ""}${c.note ? `<p class="small">${esc(c.note)}</p>` : ""}</li>`).join("")}</ul>${o.giftCards.some((c) => c.code) ? `<p class="small muted">Type the code at the checkout to pay with it. Whoever has the code can spend it, so keep it safe.</p>` : ""}`;
+}
+
 /** The receipt: files first (they are what the customer came for), then what was bought, then where it is. */
 function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const sym = symbolFor(ctx, o.currency);
@@ -58,7 +64,7 @@ function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const timeline = posted && o.timeline.length ? `<h2 class="flow__h2">Progress</h2><ol class="timeline">${o.timeline.map((t) => `<li${t.current ? ' aria-current="step"' : ""} class="${t.done ? "is-done" : ""}${t.current ? " is-current" : ""}"><span>${esc(t.label)}</span>${t.at ? ` <span class="muted small">${esc(t.at.slice(0, 10))}</span>` : ""}</li>`).join("")}</ol>` : "";
   const tr = posted ? o.tracking : null;
   const tracking = tr && (tr.number || tr.url) ? `<h2 class="flow__h2">Tracking</h2><p>${tr.carrier ? `${esc(tr.carrier)}: ` : ""}${tr.url ? `<a class="hit" href="${esc(href(tr.url))}" rel="noopener">${esc(tr.number || "Track the parcel")}</a>` : esc(tr.number ?? "")}</p>` : "";
-  return `${files(o)}<h2 class="flow__h2">What you ordered</h2><ul class="ord">${items}</ul>
+  return `${files(o)}${giftCardsView(o, m)}<h2 class="flow__h2">What you ordered</h2><ul class="ord">${items}</ul>
 <div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div>${(o.adjustments ?? []).map((a) => `<div class="row"><span>${esc(a.label)}</span><span>${m(a.amountMinor)}</span></div>`).join("")}<div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}
 <dl class="plain-facts"><div><dt>Order</dt><dd>${esc(o.reference)}</dd></div><div><dt>Placed</dt><dd>${esc(o.createdAt.slice(0, 10))}</dd></div>${posted ? `<div><dt>Delivering to</dt><dd>${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}</dd></div>` : ""}</dl>`;
 }

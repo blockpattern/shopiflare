@@ -108,7 +108,7 @@ function buyBox(ctx: SiteContext, d: ProductPageData): string {
   // A file is not delivered: say what it is instead of how it is sent.
   const files = digitalSummary(d);
   const facts = [
-    ...(d.digital ? [["Digital download", `${files ? `${files}. ` : ""}The download link appears after you pay.`]] : [["Delivery", ctx.policy.dispatch], ["Shipping", ctx.policy.shipping]]), ["Warranty", ctx.policy.warranty], ["Returns", ctx.policy.returns],
+    ...(d.digital?.giftCard ? [["Gift card", "The code appears after you pay. Each one is a card of its own."]] : d.digital ? [["Digital download", `${files ? `${files}. ` : ""}The download link appears after you pay.`]] : [["Delivery", ctx.policy.dispatch], ["Shipping", ctx.policy.shipping]]), ["Warranty", ctx.policy.warranty], ["Returns", ctx.policy.returns],
   ].filter(([, v]) => v);
   return `<div class="pdp__buy">${crumb}<h1 class="pdp__h">${esc(p.title)}</h1>${p.subtitle ? `<p class="pdp__sub">${esc(p.subtitle)}</p>` : ""}${d.addons?.underTitle ?? ""}
 <p class="pdp__price" data-sf-price>${cur ? esc(money(ctx, cur.amountMinor)) : ""}</p>

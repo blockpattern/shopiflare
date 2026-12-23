@@ -1,4 +1,4 @@
-// The code field at checkout: a discount code, what it takes off and what is left to pay. The theme only prints an empty
+// The code field at checkout: a discount code or gift cards, what they take off and what is left to pay. The theme only prints an empty
 // `<div data-sf-checkout-codes></div>` (when the engine says there is something to use); everything in it is drawn here.
 //
 // The engine decides everything: the browser sends the words that were typed and shows the amounts that come back. The codes in use are kept for this

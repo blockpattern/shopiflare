@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Admin, addOrder, bootAdmin } from "./dom-harness.ts";
+import { type Admin, addGiftCard, addOrder, bootAdmin } from "./dom-harness.ts";
 import { OLD_ADDRESSES } from "./fixtures/old-addresses.ts";
 // @ts-expect-error plain JS module
 import * as R from "../public/js/registry.js";
@@ -58,10 +58,10 @@ describe("old addresses", () => {
 
 describe("every page and search target, drawn for real", () => {
   let a: Admin;
-  beforeAll(async () => { a = await bootAdmin({ setup: (db) => addOrder(db) }); }, 30_000);
+  beforeAll(async () => { a = await bootAdmin({ setup: (db) => { addOrder(db); addGiftCard(db); } }); }, 30_000);
   afterAll(() => a.dom.window.close());
 
-  const ids: Record<string, string> = { "/orders/:id": "/orders/ord_1", "/marketing/discounts/:id": "/marketing/discounts/dsc_demo", "/products/:id": "/products/prd_bottle", "/customers/:email": "/customers/kari%40example.net", "/products/categories/:id": "/products/categories/col_desk", "/analytics/:tab": "/analytics/live" };
+  const ids: Record<string, string> = { "/orders/:id": "/orders/ord_1", "/marketing/discounts/:id": "/marketing/discounts/dsc_demo", "/marketing/gift-cards/:id": "/marketing/gift-cards/gft_test", "/products/:id": "/products/prd_bottle", "/customers/:email": "/customers/kari%40example.net", "/products/categories/:id": "/products/categories/col_desk", "/analytics/:tab": "/analytics/live" };
   it.each(R.PAGES.map((p: any) => [p.id, p]))("%s opens without an error", async (_id, p: any) => {
     await a.go(`#${ids[p.path] ?? p.path}`);
     expect(a.$(".errbox")?.textContent ?? "").toBe("");
