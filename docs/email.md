@@ -16,12 +16,8 @@ Outbound email goes through Resend with `fetch` only (no SDK). Code: `packages/a
    What flushes: the next order or contact message, and the hourly cron (17 minutes past), so an email held back by the daily quota goes out after midnight UTC without anybody visiting.
 4. A sent or failed confirmation adds an `email` event to the order timeline.
 
-## Setup (one time)
-1. Resend: create an account and add a sending domain. Resend recommends a subdomain such as `mail.example.com`. Add the DNS records Resend shows (SPF, DKIM). DMARC is optional. VERIFY the exact records on the Resend page.
-2. Create an API key in Resend. A key limited to "sending access" is enough; VERIFY in the dashboard.
-3. Add the secret: `wrangler secret put RESEND_API_KEY` (never commit it; for local runs put it in `.dev.vars`).
-4. Set the sender var in `wrangler.jsonc`: `"EMAIL_FROM": "Shop Name <orders@mail.example.com>"`. The domain must be verified or Resend answers 403 (before verification it only allows sending to your own address).
-5. Push to `main`. In the admin, Settings > Emails shows "Email sending is on".
+## Setup
+Follow [step 8 of Getting your store online](getting-online.md#8-turn-on-emails). For runs on your computer, `RESEND_API_KEY` and `EMAIL_FROM` go in `.dev.vars`.
 
 ## Limits (checked 2026-12-23)
 Resend Free: 3,000 emails a month and 100 a day, one webhook endpoint, 30 days of logs. A daily or monthly quota error is a 429 and stays queued. The day starts at midnight UTC, and emails received through Resend count too.
