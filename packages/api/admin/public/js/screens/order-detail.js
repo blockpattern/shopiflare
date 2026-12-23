@@ -14,6 +14,8 @@ import {
   FULFILMENT_LABELS, addressLines, addressText, countryName, dsersNextStep, eventTone, exportBatchText, fileClosed, fileUse, isSystemNote, itemMarginPct, remainingRefundable,
   reviewReason, statusPhrase, stepperSteps, supplierSkuChanged, timelineOrder, transitionOptions, validateRefund,
 } from "./orders-model.js";
+import { restockChoice, restockModal, restockOrder } from "./stock.js";
+import { restockByDefault, returnable } from "./stock-logic.js";
 import { stateInfo } from "./dsers-model.js";
 import { errorState, formModal, fulfilmentBadgeEl, moneyOf, paymentBadgeEl, refOf, reviewBadgeEl, trackingModal } from "./orders-ui.js";
 
@@ -97,14 +99,18 @@ route("/orders/:id", async (ctx) => {
   }
   async function cancelOrder(o) {
     const paid = o.paymentStatus === "paid" || o.paymentStatus === "partially_refunded";
-    const ok = await confirmDialog({ title: `Cancel ${refOf(o)}?`, message: paid ? "Cancelling does not refund the customer. Use Refund for that (owners only). The order stays in the list as Cancelled." : "The order stays in the list as Cancelled.", confirmLabel: "Cancel order", danger: true });
-    if (!ok) return;
-    await transitionOrder(id, { to: "cancelled", allowBackward: owner });
-    toast("Order cancelled");
-    await reload();
+    const message = paid ? "Cancelling does not refund the customer. Use Refund for that (owners only). The order stays in the list as Cancelled." : "The order stays in the list as Cancelled.";
+    const choice = restockChoice(data.items, restockByDefault(o));
+    const go = async () => {
+      await transitionOrder(id, { to: "cancelled", allowBackward: owner, ...(choice && choice.on ? { restock: true } : {}) });
+      toast(choice && choice.on ? "Order cancelled, items back in stock" : "Order cancelled");
+      await reload();
+    };
+    if (choice) return void formModal({ title: `Cancel ${refOf(o)}?`, submitLabel: "Cancel order", danger: true, body: [h("p", null, message), choice.el], onSubmit: go });
+    if (await confirmDialog({ title: `Cancel ${refOf(o)}?`, message, confirmLabel: "Cancel order", danger: true })) await go();
   }
   async function reopen(o) {
-    const ok = await confirmDialog({ title: `Reopen ${refOf(o)}?`, message: "The order goes back to Unfulfilled. This is logged in the timeline and the audit log.", confirmLabel: "Reopen order", danger: true });
+    const ok = await confirmDialog({ title: `Reopen ${refOf(o)}?`, message: `The order goes back to Unfulfilled.${data.items.some((i) => i.stockReturned > 0) ? " Items that went back in stock are taken off again." : ""} This is logged in the timeline and the audit log.`, confirmLabel: "Reopen order", danger: true });
     if (!ok) return;
     await transitionOrder(id, { to: "unfulfilled", allowBackward: true });
     toast("Order reopened");
@@ -161,6 +167,8 @@ route("/orders/:id", async (ctx) => {
     const reason = select(REFUND_REASONS, "requested_by_customer", () => {});
     const note = textarea({ rows: 2, maxlength: 500, placeholder: "Optional internal note" });
     const sym = moneyOf(refundable, o.currency);
+    const choice = restockChoice(data.items, restockByDefault(o));
+    if (choice) amount.addEventListener("input", () => { const v = validateRefund(amount.value, refundable); choice.suggest(restockByDefault(o, v.ok && v.minor === refundable)); });
     formModal({
       title: `Refund ${refOf(o)}`,
       submitLabel: "Refund",
@@ -170,6 +178,7 @@ route("/orders/:id", async (ctx) => {
         field(`Amount (${o.currency})`, amount, { id: "rf-amount", required: true, hint: "Leave as is to refund everything that is left." }),
         field("Reason", reason, { id: "rf-reason" }),
         field("Note", note, { id: "rf-note" }),
+        choice && choice.el,
       ],
       onSubmit: async () => {
         const v = validateRefund(amount.value, refundable);
@@ -180,6 +189,8 @@ route("/orders/:id", async (ctx) => {
           throw new Error(REFUND_ERRORS[e.code] || e.message);
         }
         toast("Refund sent");
+        // The money is on its way whatever happens here, so a problem with the stock must not look like a failed refund.
+        if (choice && choice.on) await restockOrder(id).catch((e) => toast(`The items are not back in stock: ${e.message}. Use Put back in stock under Items.`, "error"));
         await reload();
       },
     });
@@ -278,7 +289,7 @@ route("/orders/:id", async (ctx) => {
     const cols = ["Product", "Qty", "Price", ...(hasCost ? ["Cost (USD)"] : []), ...(showMargin ? ["Margin"] : []), "Total"];
     const shipping = o.subtotalMinor === null ? null : o.totalMinor - o.subtotalMinor;
     return h("section", { class: "pn flush", "aria-labelledby": "it-h" },
-      h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "it-h" }, "Items")),
+      h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "it-h" }, "Items"), returnable(data.items).length > 0 && h("button", { type: "button", class: "b s", onclick: () => restockModal(id, data.items, reload) }, "Put back in stock\u2026")),
       data.items.length
         ? h("div", { class: "tbw" }, h("table", { class: "tb" },
             h("thead", null, h("tr", null, cols.map((c) => h("th", { scope: "col", class: c === "Product" ? "" : "r" }, c)))),

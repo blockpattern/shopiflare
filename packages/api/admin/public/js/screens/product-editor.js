@@ -16,6 +16,8 @@ import { loadThemeSections, productColours } from "../lib/theme-sections.js";
 import { mountPageLayouts } from "./content-layouts.js";
 import { storefrontBase } from "./ops-kit.js";
 import { dsersSkuWarning } from "./dsers-products.js";
+import { historyModal } from "./stock.js";
+import { countText, owedText, parseCount } from "./stock-logic.js";
 import { digitalSection } from "./product-files.js";
 import { countsFromVariants, createSupplierKit, dsersSummaryBadge, emptySource, hasSource, openInDsers, sourceAfterCreate, sourceChanged, sourceCreateBody, sourceIssues, sourcePatchBody, supplierProblems, urlProblem } from "./product-supplier.js";
 
@@ -71,7 +73,7 @@ function normFull(r) {
     return {
       id: v.id, key: uid(), sku: v.sku || "", title: v.title || "",
       option1Name: v.option1Name || "", option1Value: v.option1Value || "", option2Name: v.option2Name || "", option2Value: v.option2Value || "",
-      baseUsdMinor: num(v.baseUsdMinor) ?? 0, inStock: v.inStock === undefined ? true : !!v.inStock, prices,
+      baseUsdMinor: num(v.baseUsdMinor) ?? 0, inStock: v.inStock === undefined ? true : !!v.inStock, stockCount: v.stockCount ?? null, stockSeq: v.stockSeq ?? 0, stockBackorder: !!v.stockBackorder, stockLowAt: v.stockLowAt ?? null, prices,
       source: src ? { id: src.id, supplierId: src.supplierId || "", supplierUrl: src.supplierUrl || "", supplierSku: src.supplierSku || "", unitCostUsdMinor: num(src.unitCostUsdMinor), shipCostUsdMinor: num(src.shipCostUsdMinor) ?? 0, dsersProductId: src.dsersProductId ?? null, dsersMapped: !!src.dsersMappedAt, dsersSentAt: src.dsersSentAt ?? null, dsersMappedAt: src.dsersMappedAt ?? null, dsersState: src.dsersState ?? null, supplierKind: src.supplierKind ?? null, costSet: src.costSet }
         : emptySource(),
     };
@@ -98,8 +100,10 @@ const productBody = (d) => ({
   tags: d.tags, related: d.related.map((r) => r.id), deliveryNote: nul(d.deliveryNote), seoTitle: nul(d.seoTitle), seoDescription: nul(d.seoDescription),
   featured: d.featured, requiresShipping: !d.digital, specs: d.specs.filter((s) => s.label.trim() || s.value.trim()).map((s) => ({ label: s.label.trim(), value: s.value.trim() })), highlights: d.highlights.map((t) => t.text.trim()).filter(Boolean),
 });
-const VARIANT_FIELDS = ["sku", "title", "option1Name", "option1Value", "option2Name", "option2Value", "inStock", "baseUsdMinor"];
-const variantFields = (v) => ({ sku: v.sku.trim(), title: v.title.trim(), option1Name: nul(v.option1Name), option1Value: nul(v.option1Value), option2Name: nul(v.option2Name), option2Value: nul(v.option2Value), inStock: v.inStock, baseUsdMinor: v.baseUsdMinor });
+const VARIANT_FIELDS = ["sku", "title", "option1Name", "option1Value", "option2Name", "option2Value", "inStock", "baseUsdMinor", "stockCount", "stockBackorder", "stockLowAt"];
+/** The count decides whether a counted variant is in stock, and goes with what was seen, so a sale made meanwhile is not lost. A file is never counted. */
+const stockRules = (body, seen, digital) => { const b = { ...body }; if (digital) for (const k of ["stockCount", "stockBackorder", "stockLowAt"]) delete b[k]; if (typeof b.stockCount === "number") delete b.inStock; if ("stockCount" in b && seen !== undefined) b.stockSeq = seen; return b; };
+const variantFields = (v) => ({ sku: v.sku.trim(), title: v.title.trim(), option1Name: nul(v.option1Name), option1Value: nul(v.option1Value), option2Name: nul(v.option2Name), option2Value: nul(v.option2Value), inStock: v.inStock, baseUsdMinor: v.baseUsdMinor, stockCount: v.stockCount, stockBackorder: v.stockBackorder, stockLowAt: v.stockLowAt });
 // sourceBody / sourcePatchBody / sourceCreateBody / hasSource / sourceChanged live in product-supplier.js (shared with the "Supplier and DSers" section).
 const priceModeBody = (v, currencies) => currencies.filter((c) => !c.isBase).flatMap((c) => { const p = v.prices[c.currency]; return p && p.mode === "manual" ? [{ currency: c.currency, mode: "manual", amountMinor: p.amountMinor }] : p ? [{ currency: c.currency, mode: "auto" }] : []; });
 const pricesChanged = (a, b, currencies) => JSON.stringify(priceModeBody(a, currencies)) !== JSON.stringify(priceModeBody(b, currencies));
@@ -539,9 +543,9 @@ async function buildEditor(ctx, id) {
         cells.push(h("td", { "data-label": "Mode" }, modeBtn));
       }
       if (!draft.digital) cells.push(h("td", { class: "r", "data-label": "Margin" }, marginCell));
-      cells.push(h("td", { class: "r", "data-label": "In stock" }, h("span", { class: "pe-sw" }, named(toggle(v.inStock, (on) => { v.inStock = on; touch(); }), `${v.title || v.sku || "Variant"} in stock`), h("span", { class: "sr-only" }, `Variant ${i + 1} in stock`))));
+      cells.push(h("td", { class: "r", "data-label": "In stock" }, draft.digital ? stockSwitch(v, i) : stockCell(v, i)));
       cells.push(h("td", { class: "r pe-vact", "data-label": "" },
-        h("button", { type: "button", class: "b s", "aria-expanded": String(activeVariantDetail === v.key), "aria-controls": `vd-${v.key}`, "aria-label": draft.digital ? `Variant ${i + 1} options` : `Variant ${i + 1} options: option names, supplier and cost details`, title: draft.digital ? "Options" : "Options and supplier", onclick: () => { activeVariantDetail = activeVariantDetail === v.key ? null : v.key; renderVariants(); } }, icon("edit", 14))));
+        h("button", { type: "button", class: "b s", "aria-expanded": String(activeVariantDetail === v.key), "aria-controls": `vd-${v.key}`, "aria-label": draft.digital ? `Variant ${i + 1} options` : `Variant ${i + 1} options: option names, supplier, cost and stock details`, title: draft.digital ? "Options" : "Options and supplier", onclick: () => { activeVariantDetail = activeVariantDetail === v.key ? null : v.key; renderVariants(); } }, icon("edit", 14))));
       const out = [h("tr", { class: "pe-vr" }, cells)];
       queueMicrotask(refresh);
       if (activeVariantDetail === v.key) {
@@ -558,7 +562,7 @@ async function buildEditor(ctx, id) {
           o("option1Name", "Option 1 name", "e.g. Colour"), o("option1Value", "Option 1 value", "e.g. White"), o("option2Name", "Option 2 name", "e.g. Storage"), o("option2Value", "Option 2 value", "e.g. 128 GB"),
           ...(draft.digital ? [] : [fld("Supplier", kit.supplierSelect(v, i)), fld("Supplier SKU", kit.skuInput(v, i), { hint: "The code the supplier tool needs to match this variant." }),
           h("div", { class: "fld" }, h("label", { class: "lb", for: (urlIn.id ||= `pe-${uid()}`) }, "Supplier product link"), urlIn, urlErr),
-          fld(`Shipping cost (${BASE})`, ship, { note: "Added to cost for margin" })])),
+          fld(`Shipping cost (${BASE})`, ship, { note: "Added to cost for margin" }), ...stockDetails(v, i)])),
         draft.digital ? null : kit.statusLine(v), h("div", { class: "pe-vdact" },
           isBase ? null : fld(`Base price (${BASE})`, base, { hint: "Every other currency is worked out from this." }), remove))));
       }
@@ -572,13 +576,57 @@ async function buildEditor(ctx, id) {
       : `Auto prices follow the ${c.currency} rate and rounding rule and are recalculated when you save. Manual prices stay put when exchange rates change. The base price (${BASE}) is under each variant's options.`;
     varWarnRender();
   }
+  const stockSwitch = (v, i) => h("span", { class: "pe-sw" }, named(toggle(v.inStock, (on) => { v.inStock = on; touch(); }), `${v.title || v.sku || "Variant"} in stock`), h("span", { class: "sr-only" }, `Variant ${i + 1} in stock`));
+  /** A number when it is counted, the switch when it is not. */
+  function stockCell(v, i) {
+    const sw = stockSwitch(v, i);
+    const msg = h("p", { class: "fld-err", role: "alert", hidden: true, id: `v${i}-stockCount-e` });
+    const owed = h("small", { class: "mu" });
+    const show = () => { sw.hidden = v.stockCount !== null; owed.textContent = owedText(v); };
+    const n = h("input", { class: "in", inputmode: "numeric", autocomplete: "off", placeholder: "Count", "aria-label": `Variant ${i + 1}: how many are in stock. Empty is not counted`, value: countText(v.stockCount), oninput: () => {
+      const base = (saved.variants.find((x) => x.id && x.id === v.id) || {}).stockCount ?? null;
+      const p = parseCount(n.value, base);
+      msg.hidden = !p.error; msg.textContent = p.error || "";
+      if (p.error) { n.setAttribute("aria-invalid", "true"); return; }
+      n.removeAttribute("aria-invalid");
+      v.stockCount = n.value === countText(base) ? base : p.value;
+      show(); touch();
+    }, onblur: () => { if (!msg.hidden) { n.value = countText(v.stockCount); n.removeAttribute("aria-invalid"); msg.hidden = true; } } });
+    const wrap = h("div", { class: "pe-cell" }, h("div", { class: "pe-stk" }, n, sw), owed, msg);
+    slots.set(`variants.${i}.stockCount`, { control: n, msg, wrap });
+    show();
+    return wrap;
+  }
+  /** Under a variant's options: keep selling, its own low number, and the history. */
+  function stockDetails(v, i) {
+    const low = h("input", { class: "in", inputmode: "numeric", autocomplete: "off", value: countText(v.stockLowAt), placeholder: "As the store", onchange: () => { const p = parseCount(low.value); if (p.error || p.value > 1000) { low.value = countText(v.stockLowAt); return; } v.stockLowAt = p.value; touch(); } });
+    return [
+      h("div", { class: "fld" }, h("span", { class: "lb" }, "When the count is 0"), h("label", { class: "ck" }, h("input", { type: "checkbox", checked: v.stockBackorder, onchange: (e) => { v.stockBackorder = e.target.checked; touch(); } }), h("span", null, "Keep selling"))),
+      fld("Low from", low, { path: `variants.${i}.stockLowAt` }),
+      v.id ? h("div", { class: "fld" }, h("span", { class: "lb" }, "Stock"), h("div", null, button("Stock history", { small: true, onClick: () => historyModal(v.id, v.title && v.title !== "Default" ? `${draft.title}, ${v.title}` : draft.title) }))) : null];
+  }
   function varWarnRender() {
     const low = draft.variants.filter((v) => { const b = marginFor(v, curCode); return b !== null && b < floorBp; });
     varWarn.replaceChildren(...(low.length ? [h("div", { class: "callout bad" }, icon("alert", 16), h("span", null, h("b", null, `${low.map((v) => v.title || v.sku).join(", ")} ${low.length === 1 ? "is" : "are"} below the ${floorBp / 100}% margin floor.`), " It can still be published; you will see a warning."))] : []));
   }
+  async function saveVariant(d, b) {
+    const now = variantFields(d);
+    const body = stockRules(Object.fromEntries(changedKeys(now, variantFields(b), VARIANT_FIELDS).map((k) => [k, now[k]])), b.stockSeq, draft.digital);
+    if (!Object.keys(body).length) return; // the counts of a product that became digital are gone already
+    try {
+      const r = await X.patchVariant(d.id, body);
+      if (r && r.variant) d.stockSeq = r.variant.stockSeq;
+    } catch (err) {
+      if (err.code === "stock_changed") { // what the other person set is what this one has now seen, so saving again is on purpose
+        b.stockCount = err.body.stockCount; b.stockSeq = err.body.stockSeq;
+        err.message = `Somebody else set the count of ${d.title && d.title !== "Default" ? d.title : "this product"} to ${countText(b.stockCount) || "not counted"}. Save again to use your number.`;
+      }
+      throw err;
+    }
+  }
   function addVariant() {
     const n = draft.variants.length + 1;
-    draft.variants.push({ id: null, key: uid(), sku: "", title: n === 1 ? "Default" : "", option1Name: "", option1Value: "", option2Name: "", option2Value: "", baseUsdMinor: 0, inStock: true, prices: {}, source: emptySource(suppliers[0] && !draft.digital ? suppliers[0].id : "") });
+    draft.variants.push({ id: null, key: uid(), sku: "", title: n === 1 ? "Default" : "", option1Name: "", option1Value: "", option2Name: "", option2Value: "", baseUsdMinor: 0, inStock: true, stockCount: null, stockSeq: 0, stockBackorder: false, stockLowAt: null, prices: {}, source: emptySource(suppliers[0] && !draft.digital ? suppliers[0].id : "") });
     renderVariants(); supplierUi.render(); touch();
     const row = varHost.querySelectorAll(".pe-vr")[draft.variants.length - 1];
     const first = row && row.querySelector("input");
@@ -674,8 +722,8 @@ async function buildEditor(ctx, id) {
         base: saved.variants, draft: draft.variants,
         changed: (a, b) => changedKeys(variantFields(b), variantFields(a), VARIANT_FIELDS).length > 0,
         remove: (b) => X.delVariant(b.id),
-        update: (d, b) => X.patchVariant(d.id, Object.fromEntries(changedKeys(variantFields(d), variantFields(b), VARIANT_FIELDS).map((k) => [k, variantFields(d)[k]]))),
-        create: async (d) => { const r = await X.addVariant(pid, variantFields(d)); return (r.variant || r).id; },
+        update: (d, b) => saveVariant(d, b),
+        create: async (d) => { const r = await X.addVariant(pid, stockRules(variantFields(d), undefined, draft.digital)); return (r.variant || r).id; },
         reorder: (ids) => X.reorderVariants(pid, ids),
       });
       const matrix = draft.variants.filter((v) => { const b = baseVar.get(v.id); return pricesChanged(v, b || { prices: {} }, currencies) && priceModeBody(v, currencies).length; }).map((v) => ({ variantId: v.id, prices: priceModeBody(v, currencies) }));

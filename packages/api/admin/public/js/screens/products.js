@@ -33,6 +33,7 @@ export function normProduct(p) {
     currency: pr ? pr.currency : state.store && state.store.defaultCurrency,
     marginBp: p.marginBp ?? null,
     stock: p.stock ? STOCK[p.stock] || "–" : "–",
+    stockLeft: Number.isInteger(p.stockLeft) ? p.stockLeft : null, // only when every variant is counted
     dsers: normCounts(p.dsers), // null on servers that do not send it yet
     dsersSummary: dsersSummary(p.dsers),
     flags: p.flags || [],
@@ -123,7 +124,7 @@ route("/products", async (ctx) => {
         h("td", null, p.collection || h("span", { class: "mu" }, "–")),
         h("td", { class: "r" }, priceRange(p.prices, sym, money)),
         h("td", { class: "r" }, h("span", { class: "pg-m", style: { color: marginColor(m.tone) } }, m.text)),
-        h("td", null, p.stock));
+        h("td", null, p.stock, p.stockLeft !== null && h("div", { class: "mu num" }, `${p.stockLeft} left`)));
     });
     body.forEach((tr, i) => tr.addEventListener("click", (e) => { if (!e.target.closest("a,button,input,label")) navigate(`/products/${encodeURIComponent(rows[i].id)}`); }));
     list.replaceChildren(h("section", { class: "pn pg-panel" },

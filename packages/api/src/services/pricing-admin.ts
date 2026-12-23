@@ -204,6 +204,12 @@ export interface VariantView {
   option2Value: string | null;
   baseUsdMinor: number;
   inStock: boolean;
+  /** null = not counted. Below zero = that many are owed. */
+  stockCount: number | null;
+  /** Send it back with a new count, so what sold meanwhile is not lost (services/stock.ts). */
+  stockSeq: number;
+  stockBackorder: boolean;
+  stockLowAt: number | null;
   sortOrder: number;
   suggestedBaseUsdMinor: number | null;
   prices: Record<string, PriceCell | null>;
@@ -221,6 +227,10 @@ interface VariantDbRow {
   option2_value: string | null;
   base_price_usd_minor: number;
   in_stock: number;
+  stock_count: number | null;
+  stock_backorder: number;
+  stock_low_at: number | null;
+  stock_seq: number | null;
   sort_order: number;
 }
 interface SourceDbRow {
@@ -301,7 +311,7 @@ export async function loadVariantViews(env: Env, brandId: number, productIds: st
   if (productIds.length > 50) throw new Error("loadVariantViews: at most 50 products");
   const ph = placeholders(productIds.length);
   const variants = (
-    await env.DB.prepare(`SELECT id, product_id, sku, title, option1_name, option1_value, option2_name, option2_value, base_price_usd_minor, in_stock, sort_order FROM product_variants WHERE brand_id = ? AND product_id IN (${ph}) ORDER BY product_id, sort_order, sku LIMIT 1000`)
+    await env.DB.prepare(`SELECT id, product_id, sku, title, option1_name, option1_value, option2_name, option2_value, base_price_usd_minor, in_stock, stock_count, stock_backorder, stock_low_at, (SELECT MAX(c.seq) FROM stock_changes c WHERE c.brand_id = product_variants.brand_id AND c.variant_id = product_variants.id) AS stock_seq, sort_order FROM product_variants WHERE brand_id = ? AND product_id IN (${ph}) ORDER BY product_id, sort_order, sku LIMIT 1000`)
       .bind(brandId, ...productIds)
       .all<VariantDbRow>()
   ).results;
@@ -356,7 +366,7 @@ export async function loadVariantViews(env: Env, brandId: number, productIds: st
     const view: VariantView = {
       id: v.id, productId: v.product_id, sku: v.sku, title: v.title,
       option1Name: v.option1_name, option1Value: v.option1_value, option2Name: v.option2_name, option2Value: v.option2_value,
-      baseUsdMinor: v.base_price_usd_minor, inStock: v.in_stock === 1, sortOrder: v.sort_order,
+      baseUsdMinor: v.base_price_usd_minor, inStock: v.in_stock === 1, stockCount: v.stock_count, stockSeq: v.stock_seq ?? 0, stockBackorder: v.stock_backorder === 1, stockLowAt: v.stock_low_at, sortOrder: v.sort_order,
       suggestedBaseUsdMinor: suggestedBase(cost, rule, usd), prices: cells, sources: vs,
     };
     const list = out.get(v.product_id) ?? [];

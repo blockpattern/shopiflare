@@ -9,6 +9,7 @@ export const CAPABILITIES: [string, string[]][] = [
   ["#/orders/fulfilment/files", ["Go to Orders"]],
   ["#/products", ["Add product", "Search products, SKUs and tags", "Archived", "Needs attention", "Select all products on this page"]],
   ["#/products/prd_bottle", ["View on store", "Duplicate", "Archive", "Add variant", "Choose video", "YouTube link", "Add highlight", "Add specification", "Digital product", "Supplier and DSers", "FAQ and extras", "Page layout", "Search result preview", "Related products", "Tags", "Feature on the home page", "Save changes", "Delete product"]],
+  ["#/products/inventory", ["Search products and SKUs", "Counted", "Low", "Sold out", "Stock settings", "Keep selling at 0", "Low from", "Stock history of Sample bottle", "Save"]],
   ["#/products/categories", ["Add category"]],
   ["#/products/categories/col_desk", ["Title", "Web address", "Change image", "Page layout", "Delete category"]],
   ["#/products/pricing", ["Pricing rule", "Save rule", "Margin report", "Manual prices"]],

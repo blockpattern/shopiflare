@@ -76,6 +76,8 @@ export function normalizeItem(i) {
     supplier: normalizeSupplier(i.supplier),
     requiresShipping: v("requiresShipping", "requires_shipping") === undefined ? true : !!v("requiresShipping", "requires_shipping"),
     quantity: i.quantity ?? 1,
+    stockTaken: v("stockTaken", "stock_taken") ?? 0, // off the stock count, and how many of those came back
+    stockReturned: v("stockReturned", "stock_returned") ?? 0,
     unitPriceMinor: v("unitPriceMinor", "unit_price_minor") ?? 0,
     unitCostUsdMinor: v("unitCostUsdMinor", "unit_cost_usd_minor") ?? null,
   };
@@ -318,7 +320,7 @@ export function ordersToCsv(orders, prefix = "") {
 /** Dot colour for an order_events row. Text is always shown too. */
 export function eventTone(type) {
   if (/cancel|refund|dispute|fail/.test(type || "")) return "#DC2626";
-  if (/review|flag/.test(type || "") && !/resolved/.test(type)) return "#D97706";
+  if (/review|flag|oversold/.test(type || "") && !/resolved/.test(type)) return "#D97706";
   if (/ship|deliver|paid|payment|created|resolved|ordered|exported/.test(type || "")) return "#16A34A";
   return "#A1A1AA";
 }

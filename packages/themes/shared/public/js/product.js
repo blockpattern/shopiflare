@@ -29,13 +29,17 @@ export function optionAvailable(variants, selection, gi, value) {
   return variants.some((v) => v.inStock && v.options.every((x, i) => x === probe[i]));
 }
 
+const count = (n) => (Number.isSafeInteger(n) && n >= 1 ? n : 0);
+/** Pure: the words beside the add button. */
+export const stockWords = (v) => (!v.inStock ? TEXT.soldOut : v.backorder ? TEXT.backorder : v.left ? TEXT.onlyLeft(v.left) : TEXT.inStock);
+
 export function readProductData(root) {
   try {
     const raw = $(sel("productData"), root);
     const data = JSON.parse(raw ? raw.textContent || "null" : "null");
     if (!data || !Array.isArray(data.variants)) return null;
     return {
-      variants: data.variants.filter((v) => v && typeof v.id === "string" && Array.isArray(v.options)).map((v) => ({ id: v.id, sku: String(v.sku || ""), options: v.options.map(String), inStock: v.inStock === true, price: String(v.price || ""), media: Number.isInteger(v.media) ? v.media : -1 })),
+      variants: data.variants.filter((v) => v && typeof v.id === "string" && Array.isArray(v.options)).map((v) => ({ id: v.id, sku: String(v.sku || ""), options: v.options.map(String), inStock: v.inStock === true, price: String(v.price || ""), media: Number.isInteger(v.media) ? v.media : -1, max: count(v.max), left: count(v.left), backorder: v.backorder === true })),
       maxQty: Number.isSafeInteger(data.maxQty) && data.maxQty >= 1 ? data.maxQty : LIMITS.maxQty,
     };
   } catch { return null; }
@@ -61,7 +65,8 @@ export function initProduct(root, opts = {}) {
     const s = selects.find((el) => groupOf(el) === gi);
     return s ? s.value : "";
   });
-  const qty = () => { const n = Math.round(Number(qtyInput && qtyInput.value)); return Number.isFinite(n) ? Math.min(maxQty, Math.max(1, n)) : 1; };
+  const most = () => Math.min(maxQty, current.max || maxQty); // fewer when few are left
+  const qty = () => { const n = Math.round(Number(qtyInput && qtyInput.value)); return Number.isFinite(n) ? Math.min(most(), Math.max(1, n)) : 1; };
 
   function showMedia(index) {
     if (index < 0) return;
@@ -77,7 +82,8 @@ export function initProduct(root, opts = {}) {
     const skuEl = $(sel("sku"), root);
     if (skuEl) { skuEl.textContent = current.sku; const wrap = skuEl.closest("[data-sf-sku-wrap]"); if (wrap) wrap.hidden = !current.sku; }
     const avail = $(sel("availability"), root);
-    if (avail) { avail.textContent = current.inStock ? TEXT.inStock : TEXT.soldOut; avail.setAttribute("data-state", current.inStock ? "in" : "out"); }
+    if (avail) { avail.textContent = stockWords(current); avail.setAttribute("data-state", current.inStock ? "in" : "out"); }
+    if (qtyInput) { qtyInput.max = String(most()); if (Number(qtyInput.value) > most()) qtyInput.value = String(most()); }
     for (const b of addButtons) {
       b.disabled = !current.inStock;
       b.setAttribute("data-sf-variant-id", current.id);
@@ -90,7 +96,7 @@ export function initProduct(root, opts = {}) {
       if (label) { if (ok) label.removeAttribute("data-out"); else label.setAttribute("data-out", ""); }
     }
     if (announceIt && status) {
-      const text = [current.options.filter(Boolean).join(" / "), current.price, current.inStock ? TEXT.inStock : TEXT.soldOut].filter(Boolean).join(". ");
+      const text = [current.options.filter(Boolean).join(" / "), current.price, stockWords(current)].filter(Boolean).join(". ");
       status.textContent = "";
       window.setTimeout(() => { status.textContent = text; }, 30);
     }
@@ -120,8 +126,7 @@ export function initProduct(root, opts = {}) {
   } catch { render(false); }
 
   if (qtyInput) {
-    const set = (n) => { qtyInput.value = String(Math.min(maxQty, Math.max(1, n))); };
-    qtyInput.max = String(maxQty);
+    const set = (n) => { qtyInput.value = String(Math.min(most(), Math.max(1, n))); };
     $$(sel("qtyStep"), root).forEach((b) => b.addEventListener("click", () => set(qty() + Number(b.getAttribute(ATTR.qtyStep)))));
     qtyInput.addEventListener("change", () => set(qty()));
   }

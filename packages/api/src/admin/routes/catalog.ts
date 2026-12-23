@@ -10,6 +10,7 @@ import type { Actor } from "../../services/products-common.ts";
 import { completeFileUpload, deleteProductFile, listProductFiles, startFileUpload, updateProductFile, uploadFilePart } from "../../services/product-files.ts";
 import { createSource, createSupplier, deleteSource, deleteSupplier, listSources, listSuppliers, updateSource, updateSupplier, variantsWithoutSource } from "../../services/suppliers-admin.ts";
 import { createVariant, deleteVariant, renameOptionNames, reorderVariants, updateVariant } from "../../services/variants-admin.ts";
+import { listInventory, returnToStock, saveStock, stockHistory, updateStockSettings } from "../../services/stock.ts";
 import { type AdminRequest, type AdminRoute, bigBody } from "../router.ts";
 
 // Catalogue admin routes (products, variants, pricing matrix, collections, product media and content, page layouts, media library,
@@ -49,6 +50,13 @@ export const catalogRoutes: AdminRoute[] = [
   { method: "POST", path: `${P}/variants/:id/sources`, handler: async (r) => createSource(r.env, actorOf(r), r.params["id"]!, await r.body()) },
   { method: "PATCH", path: `${P}/sources/:id`, handler: async (r) => updateSource(r.env, actorOf(r), r.params["id"]!, await r.body()) },
   { method: "DELETE", path: `${P}/sources/:id`, handler: (r) => deleteSource(r.env, actorOf(r), r.params["id"]!) },
+
+  // ---- stock counts
+  { method: "GET", path: `${P}/inventory`, handler: (r) => listInventory(r.env, { q: q(r, "q"), show: q(r, "show"), limit: r.queryNumber("limit"), cursor: q(r, "cursor") }) },
+  { method: "POST", path: `${P}/inventory`, handler: async (r) => saveStock(r.env, actorOf(r), await r.body()) },
+  { method: "GET", path: `${P}/variants/:id/stock-history`, handler: (r) => stockHistory(r.env, r.params["id"]!, { limit: r.queryNumber("limit"), cursor: r.queryNumber("cursor") }) },
+  { method: "POST", path: `${P}/orders/:id/restock`, handler: async (r) => returnToStock(r.env, actorOf(r), { ...(await r.body()), orderId: r.params["id"]! }) },
+  { method: "PUT", path: `${P}/settings/stock`, role: "owner", handler: async (r) => updateStockSettings(r.env, actorOf(r), await r.body()) },
 
   // ---- collections
   { method: "GET", path: `${P}/collections`, handler: (r) => listCollections(r.env, { limit: r.queryNumber("limit"), cursor: q(r, "cursor") }) },

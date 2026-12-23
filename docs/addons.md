@@ -47,6 +47,8 @@ The contract, with a comment on every part, is `packages/api/src/addon.ts`. In s
   waited a day is dropped (`addonEmailKey` finds it, to ask later).
   What still waits a day after its add-on was removed is not sent.
   `sendAddonEmailNow` sends one at once, for "send a test to me".
+- **Stock**: `in_stock` on a variant is the one answer to "can it be bought", also when the owner counts. It is set in the same transaction as every change of
+  the count, and `content_version` goes up when a variant sells out or comes back, so what looked at `in_stock` before keeps working.
 - Read through the services `@shopiflare/api/addon` exports. If one you need is missing, ask for it to be added: do not reach past that file.
 - The free-tier limits hold for add-ons too: 10 ms of processing and 50 database queries for one request. Do heavy work in the browser.
 

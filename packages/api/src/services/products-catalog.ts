@@ -96,6 +96,8 @@ export interface ProductListItem {
   price: { currency: string; minMinor: number; maxMinor: number } | null;
   marginBp: number | null;
   stock: "in_stock" | "partial" | "out_of_stock" | "none";
+  /** How many are left in all, when every variant is counted. */
+  stockLeft: number | null;
   source: string | null;
   flags: ProductFlag[];
   dsers: DsersCounts;
@@ -192,6 +194,7 @@ export async function listProducts(env: Env, raw: unknown): Promise<{ items: Pro
       price: priced.length > 0 ? { currency, minMinor: Math.min(...priced.map((c) => c.amountMinor)), maxMinor: Math.max(...priced.map((c) => c.amountMinor)) } : null,
       marginBp,
       stock: r.variant_count === 0 ? "none" : r.in_stock_count === r.variant_count ? "in_stock" : r.in_stock_count === 0 ? "out_of_stock" : "partial",
+      stockLeft: variants.length > 0 && variants.every((v) => v.stockCount !== null) ? variants.reduce((n, v) => n + Math.max(0, v.stockCount!), 0) : null,
       source: names.size === 0 ? null : names.size === 1 ? [...names][0]! : "Mixed",
       flags, dsers: dsersByProduct.get(r.id) ?? emptyDsersCounts(), updatedAt: r.updated_at,
     };
@@ -437,6 +440,7 @@ export async function updateProduct(env: Env, actor: Actor, productId: string, r
       env.DB.prepare(
         "UPDATE products SET collection_id = ?, slug = ?, title = ?, subtitle = ?, description_html = ?, specs_json = ?, highlights_json = ?, delivery_note = ?, seo_title = ?, seo_description = ?, tags = ?, related_json = ?, featured = ?, sort_order = ?, requires_shipping = ?, updated_at = datetime('now') WHERE brand_id = ? AND id = ?",
       ).bind(next.collection, next.slug, next.title, next.subtitle, next.description, next.specs, next.highlights, next.delivery, next.seoTitle, next.seoDescription, next.tags, relatedJson, next.featured, next.sortOrder, next.requiresShipping, brandId, productId),
+      ...(next.requiresShipping === 0 && prior.requires_shipping === 1 ? [env.DB.prepare("UPDATE product_variants SET stock_count = NULL WHERE brand_id = ? AND product_id = ?").bind(brandId, productId)] : []), // files are never counted
       bumpVersion(env, brandId),
       auditStatement(env, brandId, actor.email, "product.update", "products", productId, {
         fields: Object.entries({
@@ -529,6 +533,7 @@ export async function deleteProduct(env: Env, actor: Actor, productId: string): 
   const ofProduct = "(SELECT id FROM product_variants WHERE brand_id = ? AND product_id = ?)";
   await runBatch(env, [
     ...files.statements,
+    env.DB.prepare(`DELETE FROM stock_changes WHERE brand_id = ? AND variant_id IN ${ofProduct}`).bind(brandId, brandId, productId),
     env.DB.prepare(`DELETE FROM price_history WHERE brand_id = ? AND variant_id IN ${ofProduct}`).bind(brandId, brandId, productId),
     env.DB.prepare(`DELETE FROM variant_prices WHERE brand_id = ? AND variant_id IN ${ofProduct}`).bind(brandId, brandId, productId),
     env.DB.prepare(`DELETE FROM variant_sources WHERE brand_id = ? AND variant_id IN ${ofProduct}`).bind(brandId, brandId, productId),

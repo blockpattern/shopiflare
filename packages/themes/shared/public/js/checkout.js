@@ -12,7 +12,7 @@
 // VERIFY with a real test-mode session (no Stripe keys were available when this was written): the whole flow end to end, that the form
 // accepts a DOM element as well as a selector (a selector is used here), and how the Appearance `variables` below look.
 import { API, ATTR, EVENTS, STORAGE, STRIPE_JS, TEXT, sel } from "./contract.js";
-import { buildView, checkoutErrorMessage, clearCart, createCheckout, fetchQuote, formatMoney, loadCart, normalizeOrderStatus, reasonText, removeLine, saveCart, setCurrency } from "./cart-store.js";
+import { buildView, checkoutErrorMessage, clearCart, createCheckout, fetchQuote, formatMoney, loadCart, normalizeOrderStatus, problemText, reasonText, removeLine, saveCart, setCurrency, setQuantity } from "./cart-store.js";
 import { $, getStorage, h, reducedMotion } from "./dom.js";
 
 let stripeLoading = null;
@@ -93,7 +93,7 @@ export function initCheckout(root, opts = {}) {
     }
     const notices = [];
     if (status === "error") notices.push(h("p", { class: "sf-ck__notice", role: "alert" }, h("strong", null, TEXT.quoteFailedTitle), " ", TEXT.quoteFailedBody, " ", h("button", { type: "button", class: "sf-ck__linkbtn", "data-act": "retry" }, TEXT.retry)));
-    else if (view.unavailable) notices.push(h("p", { class: "sf-ck__notice", role: "alert" }, h("strong", null, view.unavailable === 1 ? TEXT.unavailableOne : TEXT.unavailableMany(view.unavailable)), " ", view.unavailable === 1 ? TEXT.removeToContinue : TEXT.removeThemToContinue));
+    else if (view.unavailable) notices.push(h("p", { class: "sf-ck__notice", role: "alert" }, h("strong", null, problemText(view)[0]), " ", problemText(view)[1]));
     const list = h("ul", { class: "sf-ck__list" }, view.lines.map((l) => {
       const out = l.state === "unavailable";
       const name = l.title || (l.state === "pending" ? `${TEXT.loadingItem}…` : TEXT.item);
@@ -105,7 +105,7 @@ export function initCheckout(root, opts = {}) {
           h("div", { class: "sf-ck__name" }, name, h("span", { class: "sf-sr-only" }, `, ${TEXT.quantityOf.toLowerCase()} ${l.quantity}`)),
           l.variantTitle && l.variantTitle.toLowerCase() !== "default" ? h("div", { class: "sf-ck__variant" }, l.variantTitle) : null,
           l.quantity > 1 || l.state === "ok" ? h("div", { class: "sf-ck__qty" }, `${TEXT.quantityOf} ${l.quantity}`) : null,
-          out ? h("div", { class: "sf-ck__reason" }, reasonText(l.reason, cart.currency), " ", h("button", { type: "button", class: "sf-ck__linkbtn", "data-remove": l.variantId, "aria-label": `${TEXT.remove} ${name}` }, TEXT.remove)) : null),
+          out ? h("div", { class: "sf-ck__reason" }, reasonText(l.reason, cart.currency, l.left), " ", l.reason === "not_enough" ? [h("button", { type: "button", class: "sf-ck__linkbtn", "data-fit": l.variantId, "data-to": l.left, "aria-label": `${TEXT.changeTo(l.left)}: ${name}` }, TEXT.changeTo(l.left)), " "] : null, h("button", { type: "button", class: "sf-ck__linkbtn", "data-remove": l.variantId, "aria-label": `${TEXT.remove} ${name}` }, TEXT.remove)) : null),
         showPrice ? h("div", { class: "sf-ck__price" }, money(l.lineMinor)) : null);
     }));
     linesEl.replaceChildren(...notices, list);
@@ -131,7 +131,7 @@ export function initCheckout(root, opts = {}) {
       started = false; autoStart = false;
       setEmbed("idle", note);
       showError(message, extra);
-      if (code === "unavailable_item" || code === "price_missing" || code === "invalid_cart") await requote();
+      if (code === "unavailable_item" || code === "not_enough_stock" || code === "price_missing" || code === "invalid_cart") await requote();
     };
     if (!res.ok) { await fail(res.code === "checkout_not_configured" ? TEXT.ckPaymentOff : TEXT.ckPaymentNotStarted, checkoutErrorMessage(res.code, cart.currency, support), retryButton(), res.code); return; }
     if (!StripeCtor) { await fail(TEXT.ckPaymentNotLoaded, TEXT.ckStripeBlocked, retryButton()); return; }
@@ -170,8 +170,9 @@ export function initCheckout(root, opts = {}) {
     if (!(e.target instanceof Element)) return;
     if (e.target.closest("[data-act='retry']")) { void requote(); return; }
     const rm = e.target.closest("[data-remove]");
-    if (rm) {
-      cart = removeLine(cart, rm.getAttribute("data-remove"));
+    const fit = e.target.closest("[data-fit]");
+    if (rm || fit) {
+      cart = rm ? removeLine(cart, rm.getAttribute("data-remove")) : setQuantity(cart, fit.getAttribute("data-fit"), Number(fit.getAttribute("data-to")));
       saveCart(storage, cart);
       document.dispatchEvent(new CustomEvent(EVENTS.sync));
       clearError();

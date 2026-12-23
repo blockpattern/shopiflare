@@ -1,6 +1,7 @@
 import { getBrandId } from "@shopiflare/shared";
 import type { Env } from "../env.ts";
 import { orderSummary } from "../dsers/orders.ts";
+import { lowStockCount } from "./stock.ts";
 import { productsNeedingAttention, variantSummary } from "../dsers/products.ts";
 import { type BrandRow, addDays, loadBrand, parseCountries } from "./audit.ts";
 
@@ -207,7 +208,7 @@ export async function getDashboard(env: Env) {
   const d30 = addDays(today, -30);
   const d59 = addDays(today, -59);
 
-  const [stats, counts, recent, lastEvent, recentEvents, currencies, staleRates, policyRow, markered, owners, dsersVariants, dsersOrders, dsersProducts] = await Promise.all([
+  const [stats, counts, recent, lastEvent, recentEvents, currencies, staleRates, policyRow, markered, owners, dsersVariants, dsersOrders, dsersProducts, lowStock] = await Promise.all([
     env.DB.prepare("SELECT day, currency, orders, revenue_minor FROM daily_stats WHERE brand_id = ? AND day >= ? ORDER BY day").bind(brandId, d59).all<StatRow>(),
     env.DB.prepare(
       "SELECT (SELECT COUNT(*) FROM orders WHERE brand_id = ? AND needs_review = 1) AS review, " +
@@ -232,6 +233,7 @@ export async function getDashboard(env: Env) {
     variantSummary(env),
     orderSummary(env),
     productsNeedingAttention(env),
+    lowStockCount(env),
   ]);
 
   const rows = stats.results;
@@ -256,6 +258,7 @@ export async function getDashboard(env: Env) {
     { key: "orders_need_review", label: "Orders need review", count: reviewCount, area: "orders" },
     { key: "rates_stale", label: `Exchange rates older than ${RATE_STALE_DAYS} days`, count: staleCount, area: "pricing" },
     { key: "unconfirmed_products", label: "Products with unconfirmed claims", count: markerTotal, area: "products" },
+    { key: "stock_low", label: "Low or sold out", count: lowStock, area: "products" },
     { key: "inbox_new", label: "New messages", count: inboxNewCount, area: "inbox" },
   ].filter((a) => a.count > 0);
 

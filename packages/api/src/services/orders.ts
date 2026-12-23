@@ -5,6 +5,7 @@ import type { StripeEvent } from "../stripe/webhook.ts";
 import { queueEmailStatement } from "./email.ts";
 import { deliveredStatement, orderFilesPlan } from "./order-files.ts";
 import { earlyEvents } from "./refunds.ts";
+import { saleStatements } from "./stock.ts";
 
 // Turns a paid Checkout Session into an order. Called from the webhook for `checkout.session.completed` and
 // `checkout.session.async_payment_succeeded`; returns the D1 statements for the webhook to run in ONE batch together
@@ -52,6 +53,7 @@ interface VariantRow {
   title: string;
   product_title: string;
   requires_shipping: number;
+  counted: number;
 }
 
 interface SourceRow {
@@ -99,7 +101,7 @@ async function loadItems(env: Env, brandId: number, cart: DecodedCart | null, su
     const ids = cart.lines.map((l) => l.variantId);
     const variants = (
       await env.DB.prepare(
-        "SELECT v.id, v.product_id, v.sku, v.title, p.title AS product_title, p.requires_shipping " +
+        "SELECT v.id, v.product_id, v.sku, v.title, p.title AS product_title, p.requires_shipping, v.stock_count IS NOT NULL AS counted " +
           "FROM product_variants v JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id " +
           `WHERE v.brand_id = ? AND v.id IN (${placeholders(ids.length)})`,
       )
@@ -126,7 +128,7 @@ async function loadItems(env: Env, brandId: number, cart: DecodedCart | null, su
         continue;
       }
       const src = primary.get(line.variantId);
-      if (!src && v.requires_shipping === 1) reasons.push(`variant ${line.variantId} has no supplier source`);
+      if (!src && v.requires_shipping === 1 && v.counted !== 1) reasons.push(`variant ${line.variantId} has no supplier source`); // what the owner has in stock needs none
       items.push({ v, quantity: line.quantity, unitMinor: line.unitMinor, supplierSku: src?.supplier_sku ?? null, costUsd: src && src.unit_cost_usd_minor > 0 ? src.unit_cost_usd_minor : null }); // unit cost 0 = "cost not set", not a free item
       lineTotal += line.quantity * line.unitMinor;
     }
@@ -275,6 +277,7 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
     ),
   );
 
+  statements.push(...(await saleStatements(env, orderId, items.some((i) => i.v.counted === 1))));
   statements.push(...before.statements, ...files.statements);
   // Add-ons that wait for a delivery hear about it here. Not while a file is missing: then nothing has arrived yet.
   if (digitalOnly && files.missing.length === 0) statements.push(deliveredStatement(env, orderId, "system"));

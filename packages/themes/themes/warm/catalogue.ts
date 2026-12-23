@@ -1,4 +1,4 @@
-import { digitalSummary, esc, jsonForScript, mediaUrl } from "@shopiflare/shared";
+import { digitalSummary, esc, jsonForScript, maxQuantity, mediaUrl, stockData, stockText } from "@shopiflare/shared";
 import type { CollectionData, HomeData, PageSectionView, ProductCardView, ProductPageData, SiteContext } from "@shopiflare/shared";
 import { collectionsSection, genericSection, band, hero, productRow, trustStrip, youtubeEmbed } from "./sections.ts";
 import { grid, img, money, rec, str } from "./ui.ts";
@@ -100,7 +100,7 @@ function buyBox(ctx: SiteContext, d: ProductPageData): string {
   const shown = drawable(ctx, d);
   const mediaIndex = (variantId: string): number => shown.findIndex((m) => m.variantId === variantId);
   const json = jsonForScript({
-    variants: d.variants.map((v, vi) => ({ id: v.id, sku: v.sku, options: groups.map((g) => g.valuesOf(vi)), inStock: v.inStock, price: money(ctx, v.amountMinor), media: mediaIndex(v.id) })),
+    variants: d.variants.map((v, vi) => ({ id: v.id, sku: v.sku, options: groups.map((g) => g.valuesOf(vi)), inStock: v.inStock, price: money(ctx, v.amountMinor), media: mediaIndex(v.id), ...stockData(v) })),
     maxQty: 10,
   });
   const crumb = p.collection ? `<nav class="crumb" aria-label="Breadcrumb"><a href="/collections/all">Shop</a> <span aria-hidden="true">/</span> <a href="/collections/${esc(encodeURIComponent(p.collection.slug))}">${esc(p.collection.title)}</a></nav>` : "";
@@ -114,9 +114,9 @@ function buyBox(ctx: SiteContext, d: ProductPageData): string {
 <p class="pdp__price" data-sf-price>${cur ? esc(money(ctx, cur.amountMinor)) : ""}</p>
 ${p.highlights.length ? `<ul class="pdp__highlights">${p.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
 <div class="pdp__form">${pickers}
-<div class="pdp__buyrow"><div class="qty"><label for="qty">Quantity</label><div class="qty__ctl"><button type="button" data-sf-qty-step="-1" aria-label="Decrease quantity">&minus;</button><input id="qty" type="number" min="1" max="10" value="1" inputmode="numeric" data-sf-qty><button type="button" data-sf-qty-step="1" aria-label="Increase quantity">+</button></div></div>
+<div class="pdp__buyrow"><div class="qty"><label for="qty">Quantity</label><div class="qty__ctl"><button type="button" data-sf-qty-step="-1" aria-label="Decrease quantity">&minus;</button><input id="qty" type="number" min="1" max="${maxQuantity(cur)}" value="1" inputmode="numeric" data-sf-qty><button type="button" data-sf-qty-step="1" aria-label="Increase quantity">+</button></div></div>
 <button class="btn btn--wide" type="button" data-sf-add data-sf-variant-id="${esc(cur?.id ?? "")}" data-label-add="Add to cart" data-label-soldout="Sold out"${inStock ? "" : " disabled"}>${inStock ? "Add to cart" : "Sold out"}</button></div>
-<p class="pdp__meta"><span data-sf-availability data-state="${inStock ? "in" : "out"}">${inStock ? "In stock" : "Sold out"}</span>${cur?.sku ? ` <span class="muted" data-sf-sku-wrap>&middot; SKU <span data-sf-sku>${esc(cur.sku)}</span></span>` : ""}</p>
+<p class="pdp__meta"><span data-sf-availability data-state="${inStock ? "in" : "out"}">${stockText(cur)}</span>${cur?.sku ? ` <span class="muted" data-sf-sku-wrap>&middot; SKU <span data-sf-sku>${esc(cur.sku)}</span></span>` : ""}</p>
 <p class="sf-sr-only" data-sf-status role="status" aria-live="polite"></p></div>
 ${d.addons?.underBuy ?? ""}<noscript><p class="small muted">Adding to the cart needs JavaScript.</p></noscript>
 ${p.deliveryNote && !d.digital ? `<p class="pdp__note">${esc(p.deliveryNote)}</p>` : ""}

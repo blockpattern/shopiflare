@@ -16,7 +16,7 @@ describe("matching", () => {
     ["home page", "Design"], ["returns", "Policies"], ["accent colour", "Theme colours and options"], ["abn", "ABN"], ["timezone", "Time zone"], ["margin", "Margin report"],
     // the old names
     ["orders", "All orders"], ["products", "All products"], ["category", "Categories"], ["shipping", "Fulfilment"], ["settings", "Settings"], ["country", "Markets and currencies"], ["marketing", "Marketing"],
-    ["online store", "Online store"], ["inventory", "All products"], ["shipping rates", "Policies"], ["privacy", "Policies"], ["domain", "Store details"], ["help", "Setup guide"], ["customers", "All customers"],
+    ["online store", "Online store"], ["inventory", "Inventory"], ["stock", "Inventory"], ["low stock", "Low stock"], ["shipping rates", "Policies"], ["privacy", "Policies"], ["domain", "Store details"], ["help", "Setup guide"], ["customers", "All customers"],
     ["dsers tracking", "Import tracking"], ["inbox", "Messages"], ["media", "Images and videos"], ["audit log", "Activity log"], ["dashboard", "Home"], ["api and webhooks", "Checkout and payments"], ["newsletter", "Email sign-ups"],
   ])("%s finds %s first", (q, want) => expect(top(q)).toBe(want));
   it("puts an exact label first, then the start of a label, then synonyms", () => {

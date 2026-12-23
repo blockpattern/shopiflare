@@ -2,6 +2,7 @@ import { getBrandId } from "@shopiflare/shared";
 import { z } from "zod";
 import type { Env } from "../env.ts";
 import { MAX_QUANTITY_PER_LINE } from "./checkout.ts";
+import { STOCK_COLUMNS, type StockRow, sellable } from "./stock.ts";
 import { MAX_CART_LINES, isValidVariantId } from "../stripe/cart-metadata.ts";
 import { placeholders } from "./storefront-util.ts";
 
@@ -28,7 +29,8 @@ const QuoteSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
 });
 
-export type QuoteReason = "removed" | "sold_out" | "price";
+/** `not_enough`: there are some, but fewer than this quantity (`left` says how many). */
+export type QuoteReason = "removed" | "sold_out" | "price" | "not_enough";
 
 export interface QuoteLine {
   variantId: string;
@@ -42,6 +44,8 @@ export interface QuoteLine {
   lineTotalMinor: number | null;
   available: boolean;
   reason: QuoteReason | null;
+  /** How many can be bought. Only for a counted variant with fewer left than one order may have. */
+  left?: number;
   image: { r2Key: string | null; externalUrl: string | null; url: string | null; alt: string } | null;
 }
 
@@ -57,13 +61,12 @@ export interface CartQuote {
   digitalOnly?: true;
 }
 
-interface Row {
+interface Row extends StockRow {
   id: string;
   variant_title: string;
   product_slug: string;
   product_title: string;
   status: string;
-  in_stock: number;
   requires_shipping: number;
   amount_minor: number | null;
   img_key: string | null;
@@ -86,7 +89,7 @@ export async function quoteCart(env: Env, rawInput: unknown): Promise<CartQuote>
   const [curRes, rowRes] = await env.DB.batch([
     env.DB.prepare("SELECT symbol FROM brand_currencies WHERE brand_id = ? AND currency = ? AND enabled = 1").bind(brandId, currency),
     env.DB.prepare(
-      `SELECT v.id, v.title AS variant_title, p.slug AS product_slug, p.title AS product_title, p.status, p.requires_shipping, v.in_stock, pr.amount_minor, ` +
+      `SELECT v.id, v.title AS variant_title, p.slug AS product_slug, p.title AS product_title, p.status, p.requires_shipping, ${STOCK_COLUMNS}, pr.amount_minor, ` +
         `${img("r2_key")} AS img_key, ${img("external_url")} AS img_url, ${img("alt_text")} AS img_alt ` +
         "FROM product_variants v JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id " +
         "LEFT JOIN variant_prices pr ON pr.variant_id = v.id AND pr.brand_id = v.brand_id AND pr.currency = ? " +
@@ -107,7 +110,9 @@ export async function quoteCart(env: Env, rawInput: unknown): Promise<CartQuote>
       return { variantId: id, productSlug: null, title: "Item no longer available", variantTitle: "", quantity, unitAmountMinor: null, lineTotalMinor: null, available: false, reason: "removed", image: null };
     }
     const priced = r.amount_minor !== null && Number.isSafeInteger(r.amount_minor) && r.amount_minor > 0;
-    const available = r.in_stock === 1 && priced;
+    const left = digital ? null : sellable(r);
+    const enough = left === null || left >= quantity;
+    const available = r.in_stock === 1 && priced && enough;
     const unit = priced ? r.amount_minor : null;
     const total = unit === null ? null : unit * quantity;
     if (available && total !== null) subtotal += total;
@@ -120,7 +125,8 @@ export async function quoteCart(env: Env, rawInput: unknown): Promise<CartQuote>
       unitAmountMinor: unit,
       lineTotalMinor: total,
       available,
-      reason: available ? null : !priced ? "price" : "sold_out",
+      reason: available ? null : !priced ? "price" : left && !enough ? "not_enough" : "sold_out",
+      ...(left && left < MAX_QUANTITY_PER_LINE ? { left } : {}),
       ...(digital ? { digital: true as const } : {}),
       image: r.img_key || r.img_url ? { r2Key: r.img_key, externalUrl: r.img_url, url: null, alt: (r.img_alt ?? "").trim() || r.product_title } : null,
     };

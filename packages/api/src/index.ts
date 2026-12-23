@@ -17,6 +17,7 @@ import { type ThemeOptions, createThemeRegistry } from "./storefront/themes.ts";
 import { CheckoutError, createCheckoutSession } from "./services/checkout.ts";
 import { flushOutbox } from "./services/email.ts";
 import { runSync } from "./services/merchant.ts";
+import { pruneStockHistory } from "./services/stock.ts";
 import { handleStripeWebhook } from "./stripe/webhook.ts";
 
 export type { Addon } from "./addon.ts";
@@ -138,6 +139,7 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
     if (!split || !late) {
       // At most 5 emails, about 30 of the run's 50 queries; the sync needs few, because it writes in groups. One when the add-ons share this run.
       ctx.waitUntil(flushOutbox(env, addons.length && !split ? { limit: 1 } : {}));
+      ctx.waitUntil(pruneStockHistory(env));
       ctx.waitUntil(
         runSync(env, { trigger: "cron" }).then(
           () => undefined,

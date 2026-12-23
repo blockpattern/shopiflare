@@ -13,6 +13,8 @@ import type {
 } from "@shopiflare/shared";
 import { DEFAULT_HERO_EFFECTS, DEFAULT_HERO_OVERLAY, type HeroEffect, type HomeSectionConfig } from "../content/schemas.ts";
 import type { Env } from "../env.ts";
+import { MAX_QUANTITY_PER_LINE } from "./checkout.ts";
+import { STOCK_COLUMNS, type StockRow, shopperStock } from "./stock.ts";
 import { fileType } from "./product-files.ts";
 import { sanitizeHtml } from "./products-html.ts";
 import { parseYouTubeId } from "./products-common.ts";
@@ -449,7 +451,7 @@ interface ProductRow {
   files_json: string | null;
 }
 
-interface VariantRow {
+interface VariantRow extends StockRow {
   id: string;
   sku: string;
   title: string;
@@ -457,7 +459,6 @@ interface VariantRow {
   option1_value: string | null;
   option2_name: string | null;
   option2_value: string | null;
-  in_stock: number;
   amount_minor: number;
 }
 
@@ -500,7 +501,7 @@ export async function getProductPage(env: Env, base: StoreBase, ctx: SiteContext
         "FROM products p LEFT JOIN collections c ON c.id = p.collection_id AND c.brand_id = p.brand_id AND c.active = 1 WHERE p.brand_id = ? AND p.slug = ?" + live.replace("status", "p.status"),
     ).bind(brandId, slug),
     env.DB.prepare(
-      "SELECT v.id, v.sku, v.title, v.option1_name, v.option1_value, v.option2_name, v.option2_value, v.in_stock, pr.amount_minor " +
+      `SELECT v.id, v.sku, v.title, v.option1_name, v.option1_value, v.option2_name, v.option2_value, ${STOCK_COLUMNS}, pr.amount_minor ` +
         "FROM product_variants v JOIN variant_prices pr ON pr.variant_id = v.id AND pr.brand_id = v.brand_id AND pr.currency = ? " +
         `WHERE v.brand_id = ? AND v.product_id = ${pid} ORDER BY v.sort_order, v.sku`,
     ).bind(ctx.currency, brandId, brandId, slug),
@@ -537,7 +538,7 @@ export async function getProductPage(env: Env, base: StoreBase, ctx: SiteContext
       ...(v.option1_name && v.option1_value ? [{ name: v.option1_name, value: v.option1_value }] : []),
       ...(v.option2_name && v.option2_value ? [{ name: v.option2_name, value: v.option2_value }] : []),
     ],
-    inStock: v.in_stock === 1,
+    ...shopperStock(v, base.stock, MAX_QUANTITY_PER_LINE),
     amountMinor: v.amount_minor,
   }));
   const groups = new Map<string, string[]>();

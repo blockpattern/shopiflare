@@ -13,7 +13,7 @@ import { emitBadges, errorState, fulfilmentBadgeEl, orderLink, pageSub, reviewBa
 import { listDate } from "./orders-model.js";
 
 
-const ATTENTION_TONES = { orders_to_fulfil: "bl", orders_need_review: "y", rates_stale: "y", unconfirmed_products: "r", inbox_new: "bl", dsers_orders_to_send: "bl", dsers_orders_waiting: "bl", dsers_variants_to_send: "y", dsers_products_attention: "y" };
+const ATTENTION_TONES = { orders_to_fulfil: "bl", orders_need_review: "y", rates_stale: "y", unconfirmed_products: "r", stock_low: "y", inbox_new: "bl", dsers_orders_to_send: "bl", dsers_orders_waiting: "bl", dsers_variants_to_send: "y", dsers_products_attention: "y" };
 
 function pickCurrency(dash) {
   const want = state.store && state.store.defaultCurrency;

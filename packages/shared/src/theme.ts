@@ -186,6 +186,13 @@ export interface VariantView {
   options: { name: string; value: string }[];
   inStock: boolean;
   amountMinor: number;
+  // The three below are only there for a variant whose stock is counted. `stockText`, `maxQuantity` and `stockData` put them to use.
+  /** Fewer than ten are left: no more than this can be bought. */
+  maxQuantity?: number;
+  /** The owner shows "Only 3 left" and this is one of those. Never set from anything but the real count. */
+  onlyLeft?: number;
+  /** None are left, and the owner keeps selling. */
+  backorder?: true;
 }
 
 export interface ProductPageData {

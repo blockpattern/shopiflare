@@ -2,6 +2,7 @@ import { getBrandId, mediaUrl } from "@shopiflare/shared";
 import type { AnnouncementView, FooterView, MarqueeView, NavLink, PolicyCopy, SiteContext, ThemeManifest, ThemeSectionDef } from "@shopiflare/shared";
 import { type ContentBlockTypes, DEFAULT_FOOTER_DISCLAIMER, parseContentBlock } from "../content/schemas.ts";
 import type { Env } from "../env.ts";
+import { STOCK_SETTINGS_KEY, type StockSettings, parseStockSettings } from "./stock.ts";
 import { fillPlaceholders, parseStringArray } from "./storefront-util.ts";
 
 // Builds the `SiteContext` every storefront page shares: store facts, currency choice, navigation, marquee,
@@ -60,6 +61,7 @@ export interface StoreBase {
   nav: { header: NavLink[]; footer: NavLink[] };
   collections: BaseCollection[];
   policyPages: { slug: string; title: string; path: string }[];
+  stock: StockSettings;
 }
 
 const BASE_TTL_MS = 30_000;
@@ -130,6 +132,7 @@ export async function loadStoreBase(env: Env, nowMs: number = Date.now(), force 
       header: navRows.filter((r) => r.menu === "header").map((r) => ({ label: r.label, url: r.url })),
       footer: navRows.filter((r) => r.menu === "footer").map((r) => ({ label: r.label, url: r.url })),
     },
+    stock: parseStockSettings(blockRows.find((r) => r.key === STOCK_SETTINGS_KEY)?.value_json),
     collections: linkRows.filter((r) => r.k === "c").map((r) => ({ id: r.id, slug: r.slug, title: r.title, descriptionHtml: r.description_html, imageR2Key: r.image_r2_key, hasProducts: r.has_products === 1 })),
     policyPages: linkRows.filter((r) => r.k === "p" || r.k === "g").map((r) => ({ slug: r.slug, title: r.title, path: `/${r.k === "g" ? "pages" : "policies"}/${r.slug}` })),
   };

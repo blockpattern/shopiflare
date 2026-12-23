@@ -2,6 +2,7 @@ import { getBrandId } from "@shopiflare/shared";
 import { z } from "zod";
 import type { Env } from "../env.ts";
 import { orderFilesView } from "./order-files.ts";
+import { retakeStatements, returnStatements } from "./stock.ts";
 import { SOURCE_SELECT, toSourceView } from "./pricing-admin.ts";
 
 // Admin order operations. Service functions only: the HTTP routes (behind Cloudflare Access) and the future MCP
@@ -152,6 +153,8 @@ const TransitionSchema = z
     note: z.string().trim().max(500).optional(),
     /** The route sets this only for owners (spec 8.6: backward moves need an owner and are logged). */
     allowBackward: z.boolean().default(false),
+    /** With `to: "cancelled"`: the items go back on the stock count (services/stock.ts). */
+    restock: z.boolean().default(false),
   })
   .strict();
 
@@ -188,7 +191,11 @@ export async function transitionOrder(env: Env, rawInput: unknown): Promise<{ fr
 
   // The event and audit rows are inserted only if the order is still in `from`; the UPDATE is guarded the same way.
   const stillFrom = "WHERE EXISTS (SELECT 1 FROM orders WHERE brand_id = ? AND id = ? AND fulfillment_status = ?)";
+  // Before the change of status, and only while the order is still in `from`.
+  const move = { orderId: input.orderId, actor: input.actor, op: `move:${crypto.randomUUID()}` };
+  const stock = input.to === "cancelled" ? (input.restock ? await returnStatements(env, { ...move, status: from }) : []) : from === "cancelled" ? await retakeStatements(env, move) : [];
   await env.DB.batch([
+    ...stock,
     env.DB.prepare(`INSERT INTO order_events (id, order_id, brand_id, type, message, actor) SELECT ?, ?, ?, ?, ?, ? ${stillFrom}`).bind(
       `oev_${crypto.randomUUID()}`, input.orderId, brandId, input.to, message, input.actor, brandId, input.orderId, from,
     ),

@@ -120,6 +120,7 @@ A **variant object** (used by `GET /products/:id/variants` and inside the editor
 { "id": "var_x", "productId": "prd_x", "sku": "SKU-1", "title": "White / 128 GB",
   "option1Name": "Colour", "option1Value": "White", "option2Name": "Storage", "option2Value": "128 GB",
   "baseUsdMinor": 9999, "inStock": true, "sortOrder": 0,
+  "stockCount": 12 | null, "stockSeq": 41, "stockBackorder": false, "stockLowAt": null,   // see "Stock counts"
   "suggestedBaseUsdMinor": 11999 | null,           // cost x markup from the pricing rule, null without cost or markup
   "prices": { "USD": { "amountMinor": 9999, "mode": "auto", "autoMinor": 9999, "computedAt": "...",
                        "marginMinor": 2500, "marginBp": 2500 }, "EUR": null },   // one key per enabled currency; null = no price row yet
@@ -131,13 +132,13 @@ A **variant object** (used by `GET /products/:id/variants` and inside the editor
 `{ "currencies": [...], "variants": [ <variant> ] }` — the price matrix (rows = variants, columns = enabled currencies).
 
 ### POST /products/:id/variants  OWNER
-Body: `{ sku, title, baseUsdMinor, option1Name?, option1Value?, option2Name?, option2Value?, inStock? (default true) }`.
+Body: `{ sku, title, baseUsdMinor, option1Name?, option1Value?, option2Name?, option2Value?, inStock? (default true), stockCount?, stockBackorder?, stockLowAt? }`.
 SKU: 1-64 chars `A-Z a-z 0-9 . _ -`, unique per store (`409 sku_taken`). Option names and values come in pairs; option 2 needs option 1; the
 option value combination must be unique within the product (`409 duplicate_options`). Writes `variant_prices` rows (auto) and `price_history`
 for every enabled currency. A currency that cannot be priced is listed in `problems` of the response. Response: `{ "variant": <variant>, "problems": [] }`.
 
 ### PATCH /variants/:id  OWNER*
-Any subset of `sku, title, option1Name, option1Value, option2Name, option2Value, inStock, baseUsdMinor`. `baseUsdMinor` is OWNER*: it
+Any subset of `sku, title, option1Name, option1Value, option2Name, option2Value, inStock, baseUsdMinor, stockCount, stockSeq, stockBackorder, stockLowAt`. `baseUsdMinor` is OWNER*: it
 reprices every auto row of this variant in the same batch (manual rows stay). Response `{ "variant": <variant>, "problems": [] }`.
 
 ### DELETE /variants/:id
@@ -167,6 +168,30 @@ Priority 1 = primary (used for margin), 2 = backup; at most one source per prior
 - `PATCH /sources/:id` any subset of those fields (not `variantId`) -> `<source>`
 - `DELETE /sources/:id` -> `{ "ok": true }`
 Cost changes do not bump `content_version` (not public).
+
+---
+
+## Stock counts
+
+Counting is per variant and off until a variant gets a count. `stockCount: null` = not counted, and `inStock` is a switch as before. With a count, `inStock` follows
+it: true above 0, or always with `stockBackorder` (keep selling). It can be below zero: that many are owed. Digital products are never counted (`409 digital_not_counted`).
+`stockLowAt` null = the store's own number.
+
+**Two people at once.** Send the `stockSeq` you read with a new `stockCount`. What sold or came back since is then taken into account (read 10, one sold, set 12
+gives 11). When another person set the count since, it is refused: `409 stock_changed` with `stockCount` and `stockSeq` as they are now. Without `stockSeq` the
+count becomes exactly the number given, which is what an import wants. `inStock` that contradicts a count is `409 stock_is_counted`.
+
+- `GET /inventory` query `q?`, `show?` (`all`, `counted`, `low`, `out`), `limit` (1-100, default 50), `cursor`. `{ items: [{ variantId, productId, productTitle,
+  productStatus, variantTitle, sku, inStock, stockCount, stockSeq, stockBackorder, stockLowAt, low }], nextCursor, settings, counts }` (`counts` on the first page).
+- `POST /inventory` `{ items: [{ variantId, stockCount? | add?, stockSeq?, stockBackorder?, stockLowAt?, inStock? }], reason?: "correction" | "import" }`, at most 50.
+  `{ items: [{ variantId, status: "saved" | "unchanged" | "conflict", stockCount, inStock, stockSeq }] }`. A conflict leaves that count alone and saves the others.
+- `GET /variants/:id/stock-history` query `limit`, `cursor`. `{ items: [{ id, at, change, countAfter, reason, actor, order }], nextCursor }`, newest first. Kept for 400 days.
+- `POST /orders/:id/restock` `{ items?: [{ itemId, quantity }] }` puts items of an order back; without `items`, all that can. Never more than the order took.
+  `409 nothing_to_return`, `409 too_many`. Cancelling can do it in one step: `POST /orders/:id/transition { to: "cancelled", restock: true }`. Opening that order again takes them off again.
+- `PUT /settings/stock` OWNER `{ lowAt, showLeft, showLeftAt }`: "Only 3 left" is off to start with.
+
+**Nothing is held during checkout.** Two people can pay for the last one. Then the second order is held for review, says how many too many were sold, and the
+owner gets an email. A refund made in the Stripe Dashboard changes no stock: use "Put back in stock" on the order.
 
 ---
 

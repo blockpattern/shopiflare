@@ -50,7 +50,7 @@ export interface ProductLdInput {
   title: string;
   description: string;
   images: string[];
-  variants: { sku: string; title: string; amountMinor: number; inStock: boolean }[];
+  variants: { sku: string; title: string; amountMinor: number; inStock: boolean; backorder?: true }[];
   /** A digital product: no shipping details, because nothing is shipped. */
   digital?: boolean;
 }
@@ -59,7 +59,7 @@ export function productLd(ctx: SiteContext, input: ProductLdInput): Json | null 
   const priced = input.variants.filter((v) => Number.isSafeInteger(v.amountMinor) && v.amountMinor > 0);
   if (priced.length === 0) return null;
   const url = absoluteUrl(ctx, `/products/${input.slug}`);
-  const availability = (inStock: boolean): string => (inStock ? `${CONTEXT}/InStock` : `${CONTEXT}/OutOfStock`);
+  const availability = (v: { inStock: boolean; backorder?: true }): string => `${CONTEXT}/${!v.inStock ? "OutOfStock" : v.backorder ? "BackOrder" : "InStock"}`;
   const shippingIncluded = /\b(included|free)\b/i.test(ctx.policy.shipping);
   const shippingDetails =
     shippingIncluded && !input.digital && ctx.store.allowedCountries.length > 0
@@ -77,7 +77,7 @@ export function productLd(ctx: SiteContext, input: ProductLdInput): Json | null 
     ...(priced.length > 1 ? { sku: v.sku, name: v.title } : {}),
     price: minorToDecimal(v.amountMinor),
     priceCurrency: ctx.currency,
-    availability: availability(v.inStock),
+    availability: availability(v),
     ...shippingDetails,
   });
   const prices = priced.map((v) => v.amountMinor);

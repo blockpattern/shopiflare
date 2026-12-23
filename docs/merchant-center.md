@@ -8,7 +8,7 @@ Settings > Google Shopping. Replaces the Content API for Shopping, which Google 
 - One **offer** per variant per country. Countries come from the enabled currencies' `countries_json`, limited to `brands.allowed_countries`
   (we never advertise where we do not ship). Feed label = country code, language = the saved language.
 - Landing page is `/products/<slug>?variant=<id>&currency=<CUR>`, so the price Google crawls is the price in the feed.
-- Price is `variant_prices` (what checkout charges), as micros. Availability from `in_stock`. Condition and brand are Settings values.
+- Price is `variant_prices` (what checkout charges), as micros. Availability from `in_stock`, which follows the stock count. A variant on back order is sent as out of stock, because Google asks for a date with "backorder" and the store has none. Condition and brand are Settings values.
 - Held back (never sent, reason shown): `[CONFIRM`/`[TODO` text, no description, no image, no price for that currency, SKU with a space, `/`, `%` or `~`.
 - Unpublished products, removed variants and countries we stop shipping to are deleted from Google using the `name` Google returned on insert.
 - Hourly Cron Trigger (`17 * * * *`) plus an owner-only "Sync now". Only changed offers are sent (SHA-256 of what was sent).

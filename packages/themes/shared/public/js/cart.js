@@ -5,7 +5,7 @@
 //        sf:cart-changed {count}                           whenever the count may have changed
 //        sf:cart-sync                                       (in) re-read storage, for example after the cart was cleared
 import { ATTR, EVENTS, LIMITS, STORAGE, TEXT, sel } from "./contract.js";
-import { addToCart, buildView, cartSignature, fetchQuote, formatMoney, itemCount, loadCart, reasonText, removeLine, saveCart, setCurrency, setQuantity } from "./cart-store.js";
+import { addToCart, buildView, cartSignature, fetchQuote, formatMoney, itemCount, loadCart, problemText, reasonText, removeLine, saveCart, setCurrency, setQuantity } from "./cart-store.js";
 import { $, $$, announce, focusables, getStorage, h } from "./dom.js";
 
 const QUOTE_MAX_AGE_MS = 5 * 60 * 1000;
@@ -85,13 +85,14 @@ export function initCart(opts = {}) {
           h("div", { class: "sf-cart__name" }, href ? h("a", { href }, name) : name),
           priced ? h("div", { class: "sf-cart__price" }, money(l.lineMinor)) : null),
         l.variantTitle && l.variantTitle.toLowerCase() !== "default" ? h("div", { class: "sf-cart__variant" }, l.variantTitle) : null,
-        out ? h("div", { class: "sf-cart__reason" }, reasonText(l.reason, cart.currency)) : null,
+        out ? h("div", { class: "sf-cart__reason" }, reasonText(l.reason, cart.currency, l.left),
+          l.reason === "not_enough" ? [" ", h("button", { type: "button", class: "sf-cart__retry", "aria-label": `${TEXT.changeTo(l.left)}: ${name}`, "data-fk": `fit:${l.variantId}`, "data-act": "fit", "data-id": l.variantId, "data-to": l.left }, TEXT.changeTo(l.left))] : null) : null,
         priced && l.quantity > 1 ? h("div", { class: "sf-cart__each" }, `${money(l.unitMinor)} ${TEXT.each}`) : null,
         h("div", { class: "sf-cart__actions" },
           out || l.digital ? h("span") : h("div", { class: "sf-cart__qty", role: "group", "aria-label": `${TEXT.quantityOf} ${name}` },
             h("button", { type: "button", "aria-label": `${TEXT.decrease} ${name}`, "data-fk": `dec:${l.variantId}`, "data-act": "dec", "data-id": l.variantId }, "\u2212"),
             h("span", { class: "sf-cart__qty-n" }, String(l.quantity)),
-            h("button", { type: "button", "aria-label": `${TEXT.increase} ${name}`, "data-fk": `inc:${l.variantId}`, "data-act": "inc", "data-id": l.variantId, disabled: l.quantity >= maxQty() }, "+")),
+            h("button", { type: "button", "aria-label": `${TEXT.increase} ${name}`, "data-fk": `inc:${l.variantId}`, "data-act": "inc", "data-id": l.variantId, disabled: l.quantity >= Math.min(maxQty(), l.left || maxQty()) }, "+")),
           h("button", { type: "button", class: "sf-cart__remove", "aria-label": `${TEXT.remove} ${name}`, "data-fk": `rm:${l.variantId}`, "data-act": "rm", "data-id": l.variantId }, TEXT.remove))));
   }
 
@@ -112,7 +113,7 @@ export function initCart(opts = {}) {
         kids.push(h("div", { class: "sf-cart__msg is-error", role: "alert" }, h("strong", null, TEXT.quoteFailedTitle), " ", TEXT.quoteFailedBody, " ",
           h("button", { type: "button", class: "sf-cart__retry", "data-act": "retry", "data-fk": "retry" }, TEXT.retry)));
       } else if (view.unavailable > 0) {
-        kids.push(h("div", { class: "sf-cart__msg is-error", id: "sf-cart-problem", role: "alert" }, h("strong", null, view.unavailable === 1 ? TEXT.unavailableOne : TEXT.unavailableMany(view.unavailable)), " ", view.unavailable === 1 ? TEXT.removeToContinue : TEXT.removeThemToContinue));
+        kids.push(h("div", { class: "sf-cart__msg is-error", id: "sf-cart-problem", role: "alert" }, h("strong", null, problemText(view)[0]), " ", problemText(view)[1]));
       }
       kids.push(h("ul", { class: "sf-cart__list" }, view.lines.map(lineEl)));
       const known = S.status !== "error" && view.subtotalMinor !== null;
@@ -204,6 +205,7 @@ export function initCart(opts = {}) {
       if (!line) return undefined;
       if (act === "inc") mutate(setQuantity(cart, id, line.quantity + 1, maxQty()));
       if (act === "dec") mutate(line.quantity <= 1 ? removeLine(cart, id) : setQuantity(cart, id, line.quantity - 1, maxQty()), line.quantity <= 1 ? TEXT.removed : "");
+      if (act === "fit") mutate(setQuantity(cart, id, Number(btn.getAttribute("data-to")), maxQty()));
       if (act === "rm") mutate(removeLine(cart, id), TEXT.removed);
       return undefined;
     }

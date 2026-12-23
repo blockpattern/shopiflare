@@ -19,7 +19,7 @@ const str = (v) => (typeof v === "string" ? v : "");
 /**
  * POST /api/cart/quote response -> {currency, symbol, byId: Map, subtotalMinor, maxQty} or null when it is not that shape.
  * Line: {variantId, productSlug, title, variantTitle, quantity, unitAmountMinor|null, lineTotalMinor|null, available,
- *        reason: null|"removed"|"sold_out"|"price", image: {r2Key, externalUrl, url, alt}|null}.
+ *        reason: null|"removed"|"sold_out"|"price"|"not_enough", left?, image: {r2Key, externalUrl, url, alt}|null}.
  */
 export function normalizeQuote(json) {
   if (!json || typeof json !== "object" || !Array.isArray(json.lines)) return null;
@@ -29,6 +29,8 @@ export function normalizeQuote(json) {
     const unit = int(r.unitAmountMinor);
     let available = r.available === true;
     let reason = r.reason === "removed" || r.reason === "sold_out" || r.reason === "price" ? r.reason : "";
+    const left = int(r.left);
+    if (r.reason === "not_enough" && left) reason = "not_enough";
     if (available && unit === null) { available = false; reason = "price"; }
     if (!available && !reason) reason = "sold_out";
     byId.set(r.variantId, {
@@ -40,6 +42,7 @@ export function normalizeQuote(json) {
       unitMinor: unit,
       digital: r.digital === true, // a file: sold once, so no quantity
       available,
+      left, // how many can be bought, when the store counts and there are few
       reason: available ? "" : reason,
     });
   }
@@ -153,7 +156,7 @@ export function buildView(cart, quote, status) {
     const q = quote ? quote.byId.get(l.variantId) : undefined;
     const base = { variantId: l.variantId, quantity: l.quantity, title: "", variantTitle: "", image: null, productSlug: "", unitMinor: null, lineMinor: null, reason: "" };
     if (!q) return { ...base, state: status === "loading" || status === "idle" ? "pending" : status === "error" ? "unknown" : "unavailable", reason: status === "ok" ? "removed" : "" };
-    const named = { ...base, title: q.title, variantTitle: q.variantTitle, image: q.image, productSlug: q.productSlug };
+    const named = { ...base, title: q.title, variantTitle: q.variantTitle, image: q.image, productSlug: q.productSlug, left: q.left ?? null };
     if (!q.available) return { ...named, state: "unavailable", reason: q.reason || "sold_out" };
     const quantity = q.digital ? 1 : l.quantity;
     return { ...named, quantity, digital: q.digital === true, state: "ok", unitMinor: q.unitMinor, lineMinor: q.unitMinor * quantity };
@@ -165,11 +168,21 @@ export function buildView(cart, quote, status) {
     confirmed: status === "ok",
     subtotalMinor: status === "error" || priced.length === 0 ? null : priced.reduce((s, l) => s + l.lineMinor, 0),
     unavailable: lines.filter((l) => l.state === "unavailable").length,
+    short: lines.filter((l) => l.reason === "not_enough").length, // of those, the ones a smaller quantity solves
     canCheckout: status === "ok" && lines.length > 0 && priced.length === lines.length,
   };
 }
 
-export function reasonText(reason, currency) {
+/** What is wrong with the cart and what to do about it: [heading, advice]. */
+export function problemText(view) {
+  const { unavailable: n, short } = view;
+  if (short === n) return [n === 1 ? TEXT.shortOne : TEXT.shortMany(n), TEXT.changeToContinue];
+  if (short > 0) return [TEXT.mixedProblem, TEXT.changeOrRemove];
+  return [n === 1 ? TEXT.unavailableOne : TEXT.unavailableMany(n), n === 1 ? TEXT.removeToContinue : TEXT.removeThemToContinue];
+}
+
+export function reasonText(reason, currency, left = 0) {
+  if (reason === "not_enough") return TEXT.reasonNotEnough(left);
   if (reason === "removed") return TEXT.reasonRemoved;
   if (reason === "price") return TEXT.reasonPrice(currency || "this currency");
   return TEXT.reasonSoldOut;
@@ -197,6 +210,7 @@ export function checkoutErrorMessage(code, currency = "", support = "") {
     case "invalid_cart": return "Your cart could not be read. Check the items and quantities, then try again.";
     case "currency_not_available": return `We cannot take payment in ${currency || "this currency"} right now. Choose another currency from the menu at the top of the page and try again.`;
     case "unavailable_item": return "One or more items in your cart are no longer available. Your cart has been refreshed: remove those items and try again.";
+    case "not_enough_stock": return "There are fewer left than you want of one or more items. Your cart has been refreshed: change the quantity and try again.";
     case "price_missing": return `One or more items cannot be priced in ${currency || "this currency"}. Choose another currency or remove them, then try again.`;
     case "store_unavailable": return "The store is not taking orders at the moment. Please try again later.";
     case "checkout_not_configured": return TEXT.ckNotConfigured(support);

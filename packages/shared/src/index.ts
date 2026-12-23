@@ -3,6 +3,7 @@ export type { RoundingRule } from "./pricing.ts";
 export { DEFAULT_BRAND_ID, getBrandId } from "./brand.ts";
 export type { BrandEnv } from "./brand.ts";
 export { digitalSummary, esc, formatBytes, formatMoney, headTags, jsonForScript, mediaUrl } from "./html.ts";
+export { maxQuantity, stockData, stockText } from "./stock.ts";
 export { renderMarkdown } from "./markdown.ts";
 export type { MarkdownOptions } from "./markdown.ts";
 export type * from "./theme.ts";

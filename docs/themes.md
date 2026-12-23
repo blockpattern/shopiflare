@@ -205,6 +205,11 @@ that opened it. Quantity controls act on the stored cart, then ask for a fresh q
 </div>
 ```
 
+For a store that counts its stock a variant can also have `max` (no more than this can be bought), `left` ("Only 3 left", only when the owner
+switched that on) and `backorder: true`. A theme of your own keeps working without them: the cart and checkout refuse what is not there. To show them, use
+the three helpers from `@shopiflare/shared`: `...stockData(v)` in each variant of the JSON, `stockText(v)` for the first text of `data-sf-availability`, and
+`max="${maxQuantity(v)}"` on the quantity field. They give the same output as before for a variant that is not counted.
+
 `options` is one value per option group, in group order (`data-sf-option="<group index>"`; a `<select data-sf-option="0">` works too).
 `price` is already formatted by the theme with `formatMoney`; the script does no money arithmetic. `media` is the index of that
 variant's picture among the `data-sf-media` items, or `-1`. Choosing an option shows the matching variant or, when that exact

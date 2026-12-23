@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Env } from "../env.ts";
 import { filesToDrop } from "./product-files.ts";
 import { ServiceError } from "../errors.ts";
+import { type StockChange, checkConflict, checkSwitch, digitalError, newStockOp, setStatements, stockShape } from "./stock.ts";
 import {
   type VariantView,
   BasePriceSchema,
@@ -47,6 +48,7 @@ const CreateSchema = z
     option2Name: OptionName.nullable().optional(),
     option2Value: OptionValue.nullable().optional(),
     inStock: z.boolean().default(true),
+    ...stockShape,
   });
 
 const UpdateSchema = z
@@ -59,6 +61,7 @@ const UpdateSchema = z
     option2Name: OptionName.nullable().optional(),
     option2Value: OptionValue.nullable().optional(),
     inStock: z.boolean().optional(),
+    ...stockShape,
   });
 
 interface VariantRow {
@@ -72,8 +75,18 @@ interface VariantRow {
   option2_value: string | null;
   base_price_usd_minor: number;
   in_stock: number;
+  stock_count: number | null;
   sort_order: number;
   product_status: string;
+  requires_shipping: number;
+}
+
+/** What the input says about counting, or null when it says nothing. */
+function stockChange(input: z.infer<typeof UpdateSchema>, variantId: string, posted: boolean): StockChange | null {
+  const { stockCount, stockSeq, stockBackorder, stockLowAt } = input;
+  if (stockCount === undefined && stockBackorder === undefined && stockLowAt === undefined) return null;
+  if (!posted && typeof stockCount === "number") throw digitalError();
+  return { variantId, stockCount, stockSeq, stockBackorder, stockLowAt };
 }
 
 function checkOptions(o: { n1: string | null; v1: string | null; n2: string | null; v2: string | null }): void {
@@ -84,7 +97,7 @@ function checkOptions(o: { n1: string | null; v1: string | null; n2: string | nu
 
 async function loadVariant(env: Env, brandId: number, variantId: string): Promise<VariantRow> {
   const row = await env.DB.prepare(
-    "SELECT v.id, v.product_id, v.sku, v.title, v.option1_name, v.option1_value, v.option2_name, v.option2_value, v.base_price_usd_minor, v.in_stock, v.sort_order, p.status AS product_status " +
+    "SELECT v.id, v.product_id, v.sku, v.title, v.option1_name, v.option1_value, v.option2_name, v.option2_value, v.base_price_usd_minor, v.in_stock, v.stock_count, v.sort_order, p.status AS product_status, p.requires_shipping " +
       "FROM product_variants v JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id WHERE v.brand_id = ? AND v.id = ?",
   )
     .bind(brandId, variantId)
@@ -137,6 +150,7 @@ export async function createVariant(env: Env, actor: Actor, productId: string, r
   const sortOrder = siblings.reduce((m, s) => Math.max(m, s.sort_order), -1) + 1;
   const currencies = await loadCurrencies(env, brandId, true);
   const plan = planAutoPrices(input.baseUsdMinor, currencies, new Map(), input.sku);
+  const stock = stockChange(input, id, input.stockCount == null || (await env.DB.prepare("SELECT requires_shipping AS posted FROM products WHERE brand_id = ? AND id = ?").bind(brandId, productId).first<{ posted: number }>())?.posted === 1);
   const prices = priceWriteStatements(env, brandId, id, plan.wanted, new Map(), actor.email);
   try {
     await runBatch(env, [
@@ -144,9 +158,10 @@ export async function createVariant(env: Env, actor: Actor, productId: string, r
         "INSERT INTO product_variants (id, brand_id, product_id, sku, title, option1_name, option1_value, option2_name, option2_value, base_price_usd_minor, in_stock, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       ).bind(id, brandId, productId, input.sku, input.title, o.n1, o.v1, o.n2, o.v2, input.baseUsdMinor, input.inStock ? 1 : 0, sortOrder),
       ...prices.statements,
+      ...(stock ? setStatements(env, newStockOp(), actor.email, [{ ...stock, stockSeq: undefined }]) : []),
       env.DB.prepare("UPDATE products SET updated_at = datetime('now') WHERE brand_id = ? AND id = ?").bind(brandId, productId),
       bumpVersion(env, brandId),
-      auditStatement(env, brandId, actor.email, "variant.create", "product_variants", id, { productId, sku: input.sku, baseUsdMinor: input.baseUsdMinor, prices: prices.written }),
+      auditStatement(env, brandId, actor.email, "variant.create", "product_variants", id, { productId, sku: input.sku, baseUsdMinor: input.baseUsdMinor, prices: prices.written, stockCount: input.stockCount ?? undefined }),
     ]);
   } catch (err) {
     if (isUniqueViolation(err)) throw new ServiceError("sku_taken", `SKU ${input.sku} is already used`, 409);
@@ -173,6 +188,11 @@ export async function updateVariant(env: Env, actor: Actor, variantId: string, r
     base: input.baseUsdMinor ?? row.base_price_usd_minor,
   };
   checkOptions(next);
+  checkSwitch(input, row);
+  const stock = stockChange(input, variantId, row.requires_shipping === 1);
+  const stockOp = newStockOp();
+  const stockName = next.title === "Default" ? undefined : next.title;
+  if (stock) await checkConflict(env, stock, stockName);
   if (row.product_status === "active" && hasMarker(next.title)) throw unconfirmedClaims("variant title");
 
   if (next.sku !== row.sku) {
@@ -185,8 +205,9 @@ export async function updateVariant(env: Env, actor: Actor, variantId: string, r
 
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
-      "UPDATE product_variants SET sku = ?, title = ?, option1_name = ?, option1_value = ?, option2_name = ?, option2_value = ?, in_stock = ?, base_price_usd_minor = ? WHERE brand_id = ? AND id = ?",
+      "UPDATE product_variants SET sku = ?, title = ?, option1_name = ?, option1_value = ?, option2_name = ?, option2_value = ?, in_stock = CASE WHEN stock_count IS NULL THEN ? ELSE in_stock END, base_price_usd_minor = ? WHERE brand_id = ? AND id = ?",
     ).bind(next.sku, next.title, next.n1, next.v1, next.n2, next.v2, next.inStock, next.base, brandId, variantId),
+    ...(stock ? setStatements(env, stockOp, actor.email, [stock]) : []),
   ];
   let problems: string[] = [];
   let written = 0;
@@ -207,6 +228,7 @@ export async function updateVariant(env: Env, actor: Actor, variantId: string, r
       title: next.title !== row.title ? { from: row.title, to: next.title } : undefined,
       inStock: next.inStock !== row.in_stock ? { from: row.in_stock === 1, to: next.inStock === 1 } : undefined,
       baseUsdMinor: priceChange ? { from: row.base_price_usd_minor, to: next.base } : undefined,
+      stock: stock ? { from: row.stock_count, to: stock.stockCount, backorder: stock.stockBackorder, lowAt: stock.stockLowAt } : undefined,
       pricesWritten: priceChange ? written : undefined,
     }),
   );
@@ -216,6 +238,7 @@ export async function updateVariant(env: Env, actor: Actor, variantId: string, r
     if (isUniqueViolation(err)) throw new ServiceError("sku_taken", `SKU ${next.sku} is already used`, 409);
     throw err;
   }
+  if (stock) await checkConflict(env, stock, stockName, stockOp);
   // DSers maps products by SKU: a SKU that DSers already holds and that now differs breaks that mapping until the new SKU is sent and mapped.
   const warnings: string[] = [];
   if (next.sku !== row.sku) {
@@ -241,6 +264,7 @@ export async function deleteVariant(env: Env, actor: Actor, variantId: string): 
     ...files.statements,
     env.DB.prepare("DELETE FROM variant_prices WHERE brand_id = ? AND variant_id = ?").bind(brandId, variantId),
     env.DB.prepare("DELETE FROM variant_sources WHERE brand_id = ? AND variant_id = ?").bind(brandId, variantId),
+    env.DB.prepare("DELETE FROM stock_changes WHERE brand_id = ? AND variant_id = ?").bind(brandId, variantId),
     env.DB.prepare("DELETE FROM price_history WHERE brand_id = ? AND variant_id = ?").bind(brandId, variantId),
     env.DB.prepare("UPDATE product_media SET variant_id = NULL WHERE brand_id = ? AND variant_id = ?").bind(brandId, variantId),
     env.DB.prepare("DELETE FROM product_variants WHERE brand_id = ? AND id = ?").bind(brandId, variantId),

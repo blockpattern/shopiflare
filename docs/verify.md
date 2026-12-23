@@ -56,6 +56,11 @@ Checked on 2026-11-30 against docs.stripe.com (webhooks, Checkout Session create
 - [ ] Fixed fee in USD, NZD and GBP, and whether settling in those currencies avoids the conversion fee.
 - [x] Stripe does not return its fees on refunds (Stripe support, checked 2026-11-27).
 
+## Stock counts (2026-12-24)
+- [ ] On a deployed Worker with real D1: two test payments for the last one at the same moment give one normal order and one held for review, and the count ends at -1.
+      Checked on local D1 only (`UPDATE ... FROM`, `json_each`, `HAVING` without `GROUP BY` and `NOT INDEXED` all ran there).
+- [ ] The "Not enough stock for order" email arrives at the support address.
+
 ## Storefront and admin build (2026-12-02), all unchecked until tried on the deployed Worker
 - [ ] Stripe test session shows only Card, Apple Pay and Google Pay. Google Pay may need enabling in the dashboard; Apple Pay needs the domain registered.
 - [ ] Add `charge.refunded`, `charge.dispute.created` and `refund.failed` to the Stripe webhook endpoint (handlers exist; names checked on docs.stripe.com/api/events/types).

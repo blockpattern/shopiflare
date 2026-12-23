@@ -5,6 +5,7 @@ import { auditStatement } from "./audit.ts";
 import { emailConfigured } from "./email-config.ts";
 import { downloadsText } from "./order-files.ts";
 import { loadEmailTemplates } from "./settings.ts";
+import { renderOversold } from "./stock-email.ts";
 import { referenceFor } from "./tracking.ts";
 
 // Outbound email through Resend, using `fetch` only (no SDK).
@@ -38,7 +39,7 @@ export const CONTACT_EMAIL_DAILY_CAP = 15;
 /** The free plan's day. What add-ons (DEFAULT_DAILY_LIMIT in addons/emails.ts) and contact notices may use leaves at least 15 of it for orders. */
 export const FREE_PLAN_DAY = 100;
 
-export type EmailKind = "order_confirmation" | "contact_notification";
+export type EmailKind = "order_confirmation" | "contact_notification" | "oversold";
 
 export { emailConfigured };
 
@@ -264,7 +265,7 @@ async function sendRow(env: Env, row: OutboxRow, fetchImpl: typeof fetch): Promi
     await finish(env, row, "failed", { error, noTry: true });
     return { id: row.id, status: "failed", error };
   }
-  const rendered = row.kind === "order_confirmation" ? await renderOrderConfirmation(env, row) : row.kind === "contact_notification" ? await renderContactNotification(env, row) : null;
+  const rendered = row.kind === "order_confirmation" ? await renderOrderConfirmation(env, row) : row.kind === "contact_notification" ? await renderContactNotification(env, row) : row.kind === "oversold" ? await renderOversold(env, row) : null;
   if (!rendered) {
     await finish(env, row, "failed", { error: "nothing to send: the order or message no longer exists" });
     return { id: row.id, status: "failed", error: "source record not found" };

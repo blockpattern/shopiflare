@@ -206,6 +206,7 @@ export const AREA_LINKS = { orders: "#/orders", pricing: "#/settings/markets?at=
 export function attentionHref(a) {
   if (a.href) return a.href;
   if (a.key === "orders_to_fulfil") return "#/orders/fulfilment";
+  if (a.key === "stock_low") return "#/products/inventory?show=low";
   if (a.key === "orders_need_review") return "#/orders?tab=review";
   return AREA_LINKS[a.area] || "";
 }

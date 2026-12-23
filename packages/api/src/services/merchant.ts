@@ -247,13 +247,13 @@ async function loadDesired(env: Env, cfg: MerchantConfig): Promise<{ desired: De
     // does not say that other downloads are allowed in free listings (support.google.com/merchants/answer/6150006, read 2026-12-23). An offer
     // that was sent before its product became digital is removed like any other that is no longer wanted.
     env.DB.prepare(
-      "SELECT p.id AS product_id, p.slug, p.title AS product_title, p.description_html, v.id AS variant_id, v.sku, v.title AS variant_title, v.in_stock, vp.currency, vp.amount_minor " +
+      "SELECT p.id AS product_id, p.slug, p.title AS product_title, p.description_html, v.id AS variant_id, v.sku, v.title AS variant_title, v.in_stock, v.stock_backorder = 1 AND v.stock_count <= 0 AS owed, vp.currency, vp.amount_minor " +
         "FROM products p JOIN product_variants v ON v.product_id = p.id AND v.brand_id = p.brand_id " +
         "LEFT JOIN variant_prices vp ON vp.variant_id = v.id AND vp.brand_id = p.brand_id " +
         "WHERE p.brand_id = ? AND p.status = 'active' AND p.requires_shipping = 1 ORDER BY p.slug, v.sort_order, v.sku",
     )
       .bind(brandId)
-      .all<{ product_id: string; slug: string; product_title: string; description_html: string; variant_id: string; sku: string; variant_title: string; in_stock: number; currency: string | null; amount_minor: number | null }>(),
+      .all<{ product_id: string; slug: string; product_title: string; description_html: string; variant_id: string; sku: string; variant_title: string; in_stock: number; owed: number | null; currency: string | null; amount_minor: number | null }>(),
     env.DB.prepare(
       "SELECT product_id, variant_id, r2_key, external_url FROM product_media WHERE kind = 'image' AND product_id IN (SELECT id FROM products WHERE brand_id = ? AND status = 'active') ORDER BY product_id, sort_order",
     )
@@ -289,7 +289,7 @@ async function loadDesired(env: Env, cfg: MerchantConfig): Promise<{ desired: De
         variantId: r.variant_id,
         sku: r.sku,
         variantTitle: r.variant_title,
-        inStock: r.in_stock === 1,
+        inStock: r.in_stock === 1 && r.owed !== 1, // on back order is not "in stock", and Google asks for a date with "backorder"
         siblings: 1,
         images: [...new Set(ordered)],
         prices: new Map<string, number>(),

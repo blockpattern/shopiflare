@@ -4,6 +4,7 @@ import { sessionIdForCheckout } from "../analytics/ingest.ts";
 import type { Env } from "../env.ts";
 import { type CartLine, MAX_CART_LINES, encodeCartMetadata, isValidVariantId } from "../stripe/cart-metadata.ts";
 import { loadMaxQtyPerLine } from "./settings.ts";
+import { STOCK_COLUMNS, type StockRow, sellable } from "./stock.ts";
 
 // Creates a Stripe Checkout Session for a cart, shown inside /checkout as Stripe's embedded form (ui_mode `form`). Prices are read from `variant_prices` in the requested
 // currency and sent to Stripe as inline `price_data`; the browser never supplies a price.
@@ -34,6 +35,7 @@ export type CheckoutErrorCode =
   | "invalid_cart"
   | "currency_not_available"
   | "unavailable_item"
+  | "not_enough_stock"
   | "price_missing"
   | "store_unavailable"
   | "checkout_not_configured"
@@ -75,12 +77,11 @@ export interface CheckoutResult {
   sessionId: string;
 }
 
-interface VariantRow {
+interface VariantRow extends StockRow {
   id: string;
   variant_title: string;
   product_title: string;
   status: string;
-  in_stock: number;
   requires_shipping: number;
   amount_minor: number | null;
 }
@@ -121,7 +122,7 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   const ids = [...quantities.keys()];
   const rows = (
     await env.DB.prepare(
-      "SELECT v.id, v.title AS variant_title, p.title AS product_title, p.status, p.requires_shipping, v.in_stock, pr.amount_minor " +
+      `SELECT v.id, v.title AS variant_title, p.title AS product_title, p.status, p.requires_shipping, ${STOCK_COLUMNS}, pr.amount_minor ` +
         "FROM product_variants v " +
         "JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id " +
         "LEFT JOIN variant_prices pr ON pr.variant_id = v.id AND pr.brand_id = v.brand_id AND pr.currency = ? " +
@@ -136,7 +137,10 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   const names: string[] = [];
   for (const id of ids) {
     const row = byId.get(id);
-    if (!row || row.status !== "active" || row.in_stock !== 1) throw new CheckoutError("unavailable_item", 409, `item unavailable: ${id}`);
+    const left = row ? sellable(row) : 0;
+    if (!row || row.status !== "active" || left === 0) throw new CheckoutError("unavailable_item", 409, `item unavailable: ${id}`);
+    // Checked here and not held: somebody else can pay for the last one first (services/stock.ts says what happens then).
+    if (left !== null && row.requires_shipping === 1 && quantities.get(id)! > left) throw new CheckoutError("not_enough_stock", 409, `only ${left} left: ${id}`);
     if (row.amount_minor === null || !Number.isSafeInteger(row.amount_minor) || row.amount_minor < 1) {
       throw new CheckoutError("price_missing", 409, `no ${currency} price for ${id}`);
     }

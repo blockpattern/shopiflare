@@ -58,3 +58,21 @@ button.lnk{background:none;border:0;padding:0;font:inherit;text-decoration:under
 .pg-sup{font-size:14px;font-weight:600}
 .pg-dsers-m{display:none}
 @media (max-width:640px){.pg-dsers-m{display:flex}.pg-dsers-d{display:none}.pg-src{min-width:0}}
+/* Inventory */
+.inv-t td{vertical-align:top}
+.inv-t .in{height:40px}
+.inv-n{width:112px}
+.inv-c{display:flex;align-items:center;gap:10px}
+.inv-s{display:grid;gap:4px;justify-items:start}
+.inv-note{color:var(--ink);max-width:220px}
+.inv-ch td:first-child{box-shadow:inset 3px 0 0 var(--focus)}
+.inv-t .cbx{margin:11px 0}
+.pe-stk{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.pe-stk .in{width:84px;text-align:right}
+@media (max-width:640px){
+ .pe-stk{justify-content:flex-start}
+ .inv-t.tb.stk tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .inv-t.tb.stk td:first-child,.inv-t.tb.stk td:last-child{grid-column:1/-1}
+ .inv-t .cbx{margin:6px 0}
+ .inv-ch{box-shadow:inset 3px 0 0 var(--focus)}.inv-ch td:first-child{box-shadow:none}
+}

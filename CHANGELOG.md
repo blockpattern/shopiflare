@@ -6,6 +6,16 @@ Installs pin an exact version. Each entry says what an install must do when it b
 First extraction from the original single-store repo (`core/` at its commit 1f70ca0). Migrations 0001 to 0017. Nothing to do for an
 install that already runs this code from `core/`: the schema and behaviour are identical.
 
+### Stock counts (added before the first tagged release)
+- A variant can have a count. Sales take it down, it sells out at zero, and the cart and checkout refuse more than there is. Off until you type a number in Products >
+  Inventory or in the product: a store that does not count works exactly as before.
+- Low stock on Home, "Keep selling" for back orders, a history for each variant, and items back in stock when you cancel or refund. "Only 3 left" on product pages is off
+  until you switch it on. Nothing is held during checkout: if the last one is sold twice, the second order waits for your review and you get an email.
+- **Migration 0027** adds three columns to `product_variants`, two to `order_items` and the table `stock_changes`. Run it before deploying, as always. An older version keeps
+  working on it but does not take sales off the counts, so check them after going back to a newer one.
+- `POST /api/checkout` can answer `not_enough_stock`, and a cart line can have the reason `not_enough` with `left`. Themes that use the shared scripts need no change;
+  `docs/themes.md` says what a theme of your own can add to show how many are left.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.
