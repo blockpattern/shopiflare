@@ -54,8 +54,9 @@ mkdirSync(join(dir, "vendor"), { recursive: true });
 say("  1 of 4  Packing the engine and the themes");
 if (!existsSync(join(repo, "node_modules"))) pnpm(["install"], repo);
 for (const p of ["shared", "api", "themes"]) pnpm(["pack", "--pack-destination", win ? `"${join(dir, "vendor")}"` : join(dir, "vendor")], join(repo, "packages", p));
+const { packageManager } = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
 const wrangler = JSON.parse(readFileSync(join(repo, "demo/package.json"), "utf8")).devDependencies.wrangler;
-for (const [path, text] of Object.entries(storeFiles(answers, { vendor: readdirSync(join(dir, "vendor")), wrangler }))) {
+for (const [path, text] of Object.entries(storeFiles(answers, { vendor: readdirSync(join(dir, "vendor")), wrangler, packageManager }))) {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
   writeFileSync(join(dir, path), text);
 }

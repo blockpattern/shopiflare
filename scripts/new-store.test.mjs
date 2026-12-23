@@ -24,6 +24,10 @@ describe("a new store's files", () => {
     expect(f["wrangler.jsonc"]).not.toMatch(/ENVIRONMENT|DEV_ADMIN_EMAIL"/);
     expect(readConfig(f["wrangler.jsonc"])).toMatchObject({ ADMIN_HOSTNAME: "", CF_ACCESS_AUD: "", database_name: "shop", bucket_name: "shop" });
   });
+  it("pins the pnpm this repo is tested with, because newer ones ignore the store's pnpm settings", () => {
+    const f = storeFiles(cleanAnswers({ name: "Shop", email: "a@b.co" }), { vendor: ["shopiflare-api-0.1.0.tgz", "shopiflare-shared-0.1.0.tgz", "shopiflare-themes-0.1.0.tgz"], wrangler: "^4.168.0", packageManager: "pnpm@10.28.0" });
+    expect(JSON.parse(f["package.json"]).packageManager).toBe("pnpm@10.28.0");
+  });
   it("changes one value of wrangler.jsonc and leaves the rest alone", () => {
     const text = files({ name: "Shop", email: "a@b.co" })["wrangler.jsonc"];
     const next = setConfig(setConfig(text, "database_id", "abc"), "ADMIN_HOSTNAME", "admin.x.com");

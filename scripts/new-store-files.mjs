@@ -13,12 +13,13 @@ export function cleanAnswers(a) {
 
 const sql = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
-export function storeFiles(a, { vendor, wrangler }) {
+export function storeFiles(a, { vendor, wrangler, packageManager }) {
   const file = (p) => { const f = vendor.find((n) => n.startsWith(`shopiflare-${p}-`)); if (!f) throw new Error(`the ${p} package was not packed`); return `file:vendor/${f}`; };
   const engine = "node_modules/@shopiflare/api";
   return {
     "package.json": JSON.stringify({
       name: a.slug, version: "0.0.0", private: true, type: "module", description: `${a.name}, an online store on Shopiflare.`, engines: { node: ">=22" },
+      packageManager, // the pnpm this repo is tested with. pnpm 11 and newer do not read the "pnpm" part below, and without it the install fails.
       scripts: {
         dev: "wrangler dev",
         "build:assets": `node ${engine}/scripts/build-assets.mjs`,

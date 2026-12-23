@@ -6,6 +6,11 @@ Installs pin an exact version. Each entry says what an install must do when it b
 First extraction from the original single-store repo (`core/` at its commit 1f70ca0). Migrations 0001 to 0017. Nothing to do for an
 install that already runs this code from `core/`: the schema and behaviour are identical.
 
+### Getting started (added before the first tagged release)
+- `pnpm new-store` works with pnpm 11 and newer. It stopped at "Installing", because those versions do not read the `pnpm` part of `package.json`. A new store now names its
+  pnpm version (`packageManager`), which every pnpm since 9 switches to by itself. A store made before this: add `"packageManager": "pnpm@10.28.0"` to its `package.json`.
+- `pnpm go-live` names Cloudflare Access's menus as they are now, and says that the free plan asks for a way to pay.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.

@@ -111,11 +111,13 @@ run(["d1", "execute", "DB", where, "--yes", "--command", `UPDATE brands SET doma
 say("\n  4 of 6  A lock on your admin");
 if (!c.CF_ACCESS_AUD || !c.CF_ACCESS_TEAM_DOMAIN) {
   say(`  Until this is done the admin lets nobody in, not even you. In the Cloudflare dashboard:
-    1. Open Zero Trust (the first time it asks for a team name and a plan: the free one is enough).
-    2. Access, Applications, Add an application, Self-hosted.
-    3. Give it any name and the address ${c.ADMIN_HOSTNAME}
-    4. Add a policy that allows your own email address, and save.
-    5. Open the application again and copy its "Application Audience (AUD) Tag".
+    1. Open Zero Trust. The first time it asks for a team name, a plan and a way to pay. Choose the free plan: it is not charged.
+    2. Go to Access controls, Applications, Create new application, then Self-hosted and private.
+    3. Choose Add public hostname and enter ${c.ADMIN_HOSTNAME}
+    4. Add a policy that allows the email address you gave this store, and create the application.
+       A new team lets you sign in with your Cloudflare account. If the store has another email address, or other people need to get in,
+       add One-time PIN under Integrations, Identity providers.
+    5. Edit the application and copy its "Application Audience (AUD) Tag" from Additional settings.
   Menu names can change. Cloudflare's guide: https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/\n`);
   if (await yes("Do you have the AUD tag now?")) {
     save("CF_ACCESS_AUD", (await ask("Paste the AUD tag", (v) => AUD_TAG.test(v), "It is 64 letters and digits.")).toLowerCase());
