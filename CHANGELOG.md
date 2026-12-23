@@ -8,7 +8,7 @@ install that already runs this code from `core/`: the schema and behaviour are i
 
 ### Getting started (added before the first tagged release)
 - `pnpm new-store` works with pnpm 11 and newer. It stopped at "Installing", because those versions do not read the `pnpm` part of `package.json`. A new store now names its
-  pnpm version (`packageManager`), which every pnpm since 9 switches to by itself. A store made before this gets that line from the update below.
+  pnpm version (`packageManager`), which a newer pnpm then uses by itself (tried with pnpm 12). A store made before this gets that line from the update below.
 - **`pnpm update-store`** brings a store to a newer Shopiflare on your computer, checks it, says what is new, and puts everything back if a step fails. A store made before
   this runs, once, in its own folder: `git -C ../shopiflare pull && node ../shopiflare/packages/api/scripts/update-store.mjs ../shopiflare`. See `docs/updating.md`.
 - `pnpm go-live` builds the store's files first (with the store's own `build:assets` command), asks which account when a Cloudflare sign-in has several, offers `www`, and asks for
