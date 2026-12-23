@@ -54,6 +54,7 @@ if (!existsSync(mediaMarker) && existsSync(join(here, "seed/media"))) {
 
 console.log("\n  Storefront:  http://localhost:8787");
 console.log("  Admin:       http://127.0.0.1:8787   (you are signed in as owner@demo.local)");
-console.log("  Try:         Admin > Online store > Themes\n");
+console.log("  Try:         Admin > Online store > Themes");
+console.log("  Accounts:    http://localhost:8787/account  (sign in as shopper@demo.local; the code appears in this window)\n");
 const child = spawn("npx", ["wrangler", "dev", "--local", "--port", "8787", "--persist-to", ".state"], { stdio: "inherit", cwd: here });
 child.on("exit", (code) => process.exit(code ?? 0));

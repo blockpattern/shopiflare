@@ -71,6 +71,8 @@ wording) and the data of its page.
 `node_modules/@shopiflare/api/src/content/schemas.ts`. `data.layout` on product, collection and page works the same way
 (`.../content/page-layouts.ts`); `null` means your own standard order.
 
+**Customer accounts.** When `ctx.account` is set, put a link to it (`{ label, url }`) in the header and in the phone menu. The page itself needs nothing: your `page` function draws it.
+
 **An opening picture.** `picture: { file: "hero.webp", alt: "…", width: 1920, height: 1080 }` in the manifest, with the file in `public/`, is shown by the hero until the owner chooses
 their own. It arrives as the hero's `image`.
 

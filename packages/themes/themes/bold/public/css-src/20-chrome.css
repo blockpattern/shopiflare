@@ -24,6 +24,10 @@
 .menu[open] > summary { background: var(--fg); color: var(--bg); }
 .cart-btn__t { display: none; }
 .cart-btn__n { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding-inline: .3rem; border-radius: calc(var(--radius) * .6); background: var(--fg); color: var(--bg); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.acct { display: none; align-items: center; min-height: 3rem; padding: 0 .5rem; color: var(--fg); font-weight: 800; font-size: 1.0625rem; text-decoration: none; }
+.acct:hover { text-decoration: underline; text-decoration-thickness: .15em; }
+@media (min-width: 48em) { .acct { display: inline-flex; } }
+@media (min-width: 48em) and (max-width: 63.99em) { .hdr__in:has(.acct) :is(.hdr__nav a, .acct) { padding-inline: .375rem; font-size: 1rem; white-space: nowrap; } }
 .menu { position: relative; }
 .menu__panel { position: absolute; right: 0; top: calc(100% + .75rem); z-index: 60; min-width: 12rem; margin: 0; padding: .375rem; list-style: none; display: grid; background: var(--bg); border: var(--bw) solid var(--fg); border-radius: var(--radius); box-shadow: var(--s1) var(--s1) 0 var(--fg); }
 .menu__panel a { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem; border-radius: calc(var(--radius) * .6); }

@@ -102,6 +102,11 @@ export interface SiteContext {
   contentVersion: number;
   /** True for `?preview=draft` renders (admin live preview). Previews are `noindex`. */
   preview: boolean;
+  /**
+   * Set while customer accounts are on: draw this link in the header. It is the same for every visitor (pages are cached), so never put a name beside it.
+   * Absent when accounts are off, or when the owner has the link in the header menu already.
+   */
+  account?: NavLink;
   /** Style and script tags of installed add-ons. `headTags` prints them, so a theme does nothing. Absent without add-ons. */
   addonHead?: string;
 }
@@ -256,6 +261,16 @@ export interface PageData {
   updatedAt: string;
 }
 
+/** `/account`. The engine writes the forms and the order list, so they work and stay safe in every theme; the theme decides what is around them. */
+export interface AccountPageData {
+  meta: PageMeta;
+  /** The page's one h1. */
+  title: string;
+  state: "sign_in" | "code" | "account" | "message";
+  /** Print it raw. Its headings start at h2; it uses the classes `form`, `frow`, `field`, `btn`, `btn--quiet`, `alert`, `small` and `muted`. */
+  bodyHtml: string;
+}
+
 export interface ConfirmationData {
   meta: PageMeta;
   order: OrderPublicView | null;
@@ -408,5 +423,7 @@ export interface Theme {
   trackResult(ctx: SiteContext, data: TrackResultData): string;
   contact(ctx: SiteContext, data: ContactData): string;
   page(ctx: SiteContext, data: PageData): string;
+  /** Optional: the customer's account page. Without it the engine draws the page with `page`. */
+  account?(ctx: SiteContext, data: AccountPageData): string;
   notFound(ctx: SiteContext, meta: PageMeta): string;
 }

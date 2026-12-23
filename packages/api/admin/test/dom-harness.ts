@@ -23,6 +23,8 @@ export interface Admin {
 
 export async function bootAdmin(o: { hash?: string; role?: "owner" | "staff"; singleTheme?: boolean; setup?: (db: ShimD1) => void; fresh?: boolean; themes?: Theme[] } = {}): Promise<Admin> {
   const db = new ShimD1(new URL("../../../../demo/seed/", import.meta.url));
+  // Tests bring their own orders; the sample store's one is for people.
+  db.raw.exec("DELETE FROM order_events WHERE order_id = 'ord_demo'; DELETE FROM order_items WHERE order_id = 'ord_demo'; DELETE FROM orders WHERE id = 'ord_demo'");
   // The in-memory database has one connection: screens ask for several things at once, so batches take turns.
   const batch = db.batch.bind(db);
   let turn: Promise<unknown> = Promise.resolve();

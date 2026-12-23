@@ -142,6 +142,11 @@ Query: `q` (email prefix or name contains), `cursor` (the last order number of t
 Reads all orders of the brand per page (aggregate); fine up to a few thousand orders.
 ### `GET /api/admin/customer?email=kari@example.com`
 `{ "customer": { ...as above plus "phone", "address": { line1, line2, city, state, postalCode, country } (from the latest order) }, "orders": [OrderRow], "nextCursor" }` (`cursor`/`limit` page the orders). 404 `not_found`.
+Both have `account` on a customer: `null`, or `{ id, email, name, createdAt, lastSignInAt, sessions, formerEmails: [] }`. Somebody with an account and no order has a customer page with `orderCount: 0` and null dates.
+### `GET /api/admin/customer-accounts`
+Query `q` (email prefix or name contains), `cursor`, `limit`. `{ "accounts": [{ ...as above, "orderCount": 2 }], "nextCursor": 12 | null }`, newest first.
+### `POST /api/admin/customer-accounts/:id/sign-out` (owner) -> `{ "ok": true }`. Ends every session of this customer.
+### `DELETE /api/admin/customer-accounts/:id` (owner) -> `{ "ok": true }`. Orders stay.
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -204,6 +209,8 @@ Informational: prices stay tax-inclusive and no Stripe Tax is used; this drives 
 ### `GET /api/admin/settings/tax-preview?mode=gst_inclusive&rateBp=1000&priceMinor=14999` -> `{ "priceMinor", "taxMinor": 1364, "netMinor": 13635 }` (tax = price * rate / (10000 + rate), rounded half up; `none` gives 0)
 ### `PUT /api/admin/settings/checkout` `{ "maxQtyPerLine": 5 }` (1..10) -> `{ "checkout": {...} }`. `POST /api/checkout` enforces it. The storefront cart should read the same value (`loadCheckoutSettings` in services/settings.ts).
 ### `PUT /api/admin/settings/downloads` (owner) `{ "limit": 5, "days": 30 }` -> `{ "downloads": { limit, days } }`. Null = no limit. For new orders; also in `GET /settings` as `downloads`.
+### `GET /api/admin/settings/accounts` -> `{ "accounts": { "enabled": false, "dailyEmails": 20, "missing": ["RESEND_API_KEY"], "terminal": false, "sentToday": 0, "maxDailyEmails": 2000, "count": 0 } }`
+### `PUT /api/admin/settings/accounts` (owner) `{ "enabled": true, "dailyEmails"?: 20 }` -> the same. `409 email_not_configured` with `missing` when it is turned on without email. See [accounts.md](accounts.md).
 ### `PUT /api/admin/settings/emails` `{ "templates": { "order_confirmation": { "subject": "...", "body": "..." } } }` (any subset; subject <= 200, body <= 5000; `[CONFIRM`/`[TODO` blocked)
 -> `{ "emails": { "sendingConfigured": false, "templates": {...} }, "note": "Templates are stored; sending email is not implemented yet." }`
 ### `GET /api/admin/settings/status`

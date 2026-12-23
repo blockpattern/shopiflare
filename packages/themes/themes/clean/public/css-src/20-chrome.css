@@ -20,6 +20,9 @@
 .cart-btn, .menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .5rem; color: var(--fg); text-decoration: none; cursor: pointer; list-style: none; border-radius: var(--radius); }
 .menu > summary::-webkit-details-marker { display: none; }
 .cart-btn__n { font-variant-numeric: tabular-nums; font-size: .9375rem; }
+.acct { display: none; align-items: center; min-height: 2.75rem; padding: 0 .5rem; color: var(--fg); text-decoration: none; }
+.acct:hover { text-decoration: underline; text-underline-offset: .3em; }
+@media (min-width: 48em) { .acct { display: inline-flex; } }
 .menu { position: relative; }
 .menu__panel { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 60; min-width: 12rem; margin: 0; padding: .5rem; list-style: none; display: grid; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: var(--radius); box-shadow: 0 12px 32px -12px color-mix(in srgb, var(--fg) 30%, transparent); }
 .menu__panel a { display: flex; justify-content: space-between; gap: 1rem; padding: .625rem .75rem; border-radius: calc(var(--radius) * .66); }

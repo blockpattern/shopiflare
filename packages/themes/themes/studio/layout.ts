@@ -43,7 +43,7 @@ function navClass(links: NavLink[]): string {
 
 function header(ctx: SiteContext): string {
   const links = ctx.nav.header;
-  const track = links.some((l) => l.url === TRACK.url) ? [] : [TRACK];
+  const track = [...(links.some((l) => l.url === TRACK.url) ? [] : [TRACK]), ...(ctx.account ? [ctx.account] : [])];
   const nav = links.map((l) => link(l)).join("");
   const small = ctx.store.currencies.length > 1 ? `<div class="menu__cur" data-sf-currency-switch><p id="menu-cur">Currency</p><ul aria-labelledby="menu-cur">${currencyLinks(ctx)}</ul></div>` : "";
   return `<header class="hdr${navClass(links)}">

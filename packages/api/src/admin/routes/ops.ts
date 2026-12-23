@@ -3,6 +3,7 @@ import { auditFilters, getAuditEntry, listAudit } from "../../services/audit.ts"
 import { addonsOf } from "../../addons/runtime.ts";
 import { ensureTables } from "../../addons/tables.ts";
 import { backupOverview, exportBackupPage } from "../../services/backup.ts";
+import { accountSettings, deleteAccount, listAccounts, signOutAccount, updateAccountSettings } from "../../services/accounts-admin.ts";
 import { getContentBlock, listContentBlocks, resetContentBlock, saveContentBlock } from "../../services/content.ts";
 import { addOrderNote, exportOrdersCsv, getCustomer, globalSearch, listCustomers, listOrderNotes, orderCounts, parseOrderFilter, searchOrders } from "../../services/customers-orders.ts";
 import { getDashboard, sidebarBadges } from "../../services/dashboard.ts";
@@ -85,6 +86,12 @@ export const opsRoutes: AdminRoute[] = [
   // Customers
   { method: "GET", path: "/api/admin/customers", handler: (r) => listCustomers(r.env, query(r, ["cursor", "limit"])) },
   { method: "GET", path: "/api/admin/customer", handler: (r) => getCustomer(r.env, query(r, ["cursor", "limit"])) },
+
+  { method: "GET", path: "/api/admin/customer-accounts", handler: (r) => listAccounts(r.env, query(r, ["cursor", "limit"])) },
+  { method: "POST", path: "/api/admin/customer-accounts/:id/sign-out", role: "owner", handler: (r) => signOutAccount(r.env, { actor: r.user.email, id: r.params["id"] }) },
+  { method: "DELETE", path: "/api/admin/customer-accounts/:id", role: "owner", handler: (r) => deleteAccount(r.env, { actor: r.user.email, id: r.params["id"] }) },
+  { method: "GET", path: "/api/admin/settings/accounts", handler: (r) => accountSettings(r.env) },
+  { method: "PUT", path: "/api/admin/settings/accounts", role: "owner", async handler(r) { return updateAccountSettings(r.env, { ...(await r.body()), actor: r.user.email }); } },
 
   // Content blocks
   { method: "GET", path: "/api/admin/content", handler: (r) => listContentBlocks(r.env) },

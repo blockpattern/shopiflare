@@ -36,9 +36,9 @@ function header(ctx: SiteContext): string {
   const nav = ctx.nav.header.map((l) => link(l)).join("");
   return `<header class="hdr"><div class="wrap hdr__in">
 <div class="hdr__side"><nav class="hdr__nav" aria-label="Main">${nav}</nav>
-<details class="menu menu--nav" data-sf-menu><summary aria-label="Menu">${icons.menu}</summary><nav class="menu__panel" aria-label="Menu">${nav}</nav></details></div>
+<details class="menu menu--nav" data-sf-menu><summary aria-label="Menu">${icons.menu}</summary><nav class="menu__panel" aria-label="Menu">${nav}${ctx.account ? link(ctx.account) : ""}</nav></details></div>
 ${brand(ctx)}
-<div class="hdr__side hdr__tools">${currencySwitch(ctx)}
+<div class="hdr__side hdr__tools">${ctx.account ? `<a class="acct" href="${esc(href(ctx.account.url))}">${esc(ctx.account.label)}</a>` : ""}${currencySwitch(ctx)}
 <a class="cart-btn" href="/checkout" data-sf-cart-open aria-haspopup="dialog" aria-label="Cart, 0 items">${icons.bag}<span class="cart-btn__n" data-sf-cart-count>0</span></a></div>
 </div></header>`;
 }

@@ -16,6 +16,7 @@ export const BACKUP_TABLES = [
   "contact_messages", "email_signups", "media_assets", "merchant_center", "merchant_offers", "addon_migrations", "addon_state", "email_optouts", "store_events",
   "product_files", "order_files",
   "stock_changes",
+  "product_files", "order_files", "customer_accounts", "customer_former_emails", // not customer_sessions and customer_codes: keys to accounts, and short-lived
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 

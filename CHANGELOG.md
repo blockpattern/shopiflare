@@ -16,6 +16,13 @@ install that already runs this code from `core/`: the schema and behaviour are i
 - `POST /api/checkout` can answer `not_enough_stock`, and a cart line can have the reason `not_enough` with `left`. Themes that use the shared scripts need no change;
   `docs/themes.md` says what a theme of your own can add to show how many are left.
 
+### Customer accounts (added before the first tagged release)
+- Customers can sign in with a code by email, without a password, and see their orders. Off until the owner turns it on in Settings > Customer accounts; needs email. Buying without an
+  account works as before. See `docs/accounts.md`, which has text for your privacy page.
+- **Migration 0028** adds four empty tables. Run it before deploying, as always. No new secret or binding.
+- With accounts on, add-ons may send 50 emails a day instead of 70, unless you set a limit above 70.
+- Themes: new optional `ctx.account` (a link for the header) and `Theme.account`. A theme of your own keeps working; add the link to show accounts.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.

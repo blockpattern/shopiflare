@@ -113,8 +113,8 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
         return json({ error: "invalid_cart" }, 400);
       }
       try {
-        const { clientSecret } = await createCheckoutSession(env, input, { request });
-        return json({ clientSecret });
+        const { clientSecret, contact } = await createCheckoutSession(env, input, { request });
+        return json({ clientSecret, ...(contact ? { contact } : {}) });
       } catch (err) {
         if (err instanceof CheckoutError) return json({ error: err.code }, err.status);
         console.error("checkout failed", err);

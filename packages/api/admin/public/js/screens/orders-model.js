@@ -416,6 +416,7 @@ export function normalizeCustomer(c) {
     shipCountry: c.shipCountry || "",
     totals: Array.isArray(c.totals) ? c.totals : [],
     address: c.address || null,
+    account: c.account || null,
   };
 }
 /** One line per currency ("$300.00 · NZ$40.00"): money is never added across currencies. */

@@ -91,3 +91,7 @@ Checked on 2026-11-30 against docs.stripe.com (webhooks, Checkout Session create
 - [ ] Digital downloads (docs read 2026-12-23, tried only on local R2): (1) a 16 MiB part and a 2 GB download stay inside 10 ms of CPU on a deployed Free Worker;
       (2) real R2 `httpEtag` of a multipart object works with `If-Range`; (3) a test-mode Checkout Session with `ui_mode=form` and no `shipping_address_collection`
       or phone completes, and whether `customer_details.address.country` is filled for a card payment (the country rule for files depends on it).
+- [ ] Customer accounts (docs read 2026-12-24). With a test-mode purchase while signed in: (1) `customer_email` together with `customer_creation=always` and `ui_mode=form` is accepted, and the form
+      shows the address without letting the shopper change it; (2) `contacts` in `createForm` fills in the delivery address, with a state written as a shopper types it ("NSW", "New South Wales"), and is
+      ignored without harm when it does not fit; (3) `customer_details.email` in the webhook is that address. With a real email service: the code arrives within a minute and is not in spam.
+      In Safari: the cookies work on the live store and on localhost.

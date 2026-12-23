@@ -35,6 +35,22 @@ describe("saving from the page header", () => {
     await save();
     expect(brand().content_version).toBeGreaterThan(before);
   });
+  it("Customer accounts: the switch, then sign out and delete on the customer's page", async () => {
+    await a.go("#/settings/accounts");
+    a.$("[role=switch]").click();
+    await save();
+    expect(JSON.parse((a.db.raw.prepare("SELECT value_json AS v FROM content_blocks WHERE key = 'settings.accounts'").get() as any).v).enabled).toBe(false);
+    a.db.raw.exec("INSERT INTO customer_accounts (id, brand_id, email) VALUES ('cus_t', 1, 'only@example.net'); INSERT INTO customer_sessions (token_hash, brand_id, customer_id, created_at, expires_at) VALUES ('t', 1, 'cus_t', 0, 99999999999)");
+    await a.go("#/customers?show=accounts");
+    expect(a.$("table").textContent).toContain("only@example.net");
+    await a.go("#/customers/only%40example.net");
+    const press = async (label: string) => { a.$$("main button").find((b) => b.textContent === label).click(); await sleep(20); a.$(".modal .p, .modal .d").click(); await sleep(20); await a.settle(); };
+    await press("Sign out everywhere");
+    expect(a.db.raw.prepare("SELECT COUNT(*) AS n FROM customer_sessions").get()).toEqual({ n: 0 });
+    await press("Delete account");
+    expect(a.db.raw.prepare("SELECT COUNT(*) AS n FROM customer_accounts").get()).toEqual({ n: 0 });
+    expect(a.$("main").textContent).toContain("No accounts yet");
+  });
   it("Footer, policies and menus publish", async () => {
     await a.go("#/store/menus?part=footer");
     type(inputFor("Tagline"), "Small things");

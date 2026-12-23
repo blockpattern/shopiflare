@@ -225,7 +225,7 @@ export async function createCheckout(fetchFn, cart) {
   try {
     const res = await fetchFn(API.checkout, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(requestBody(cart)) });
     const body = await res.json().catch(() => null);
-    if (res.ok && body && typeof body.clientSecret === "string" && /^\S{10,1000}$/.test(body.clientSecret)) return { ok: true, clientSecret: body.clientSecret };
+    if (res.ok && body && typeof body.clientSecret === "string" && /^\S{10,1000}$/.test(body.clientSecret)) return { ok: true, clientSecret: body.clientSecret, ...(body.contact && typeof body.contact === "object" ? { contact: body.contact } : {}) };
     return { ok: false, code: body && typeof body.error === "string" ? body.error : "internal_error" };
   } catch {
     return { ok: false, code: "network" };
