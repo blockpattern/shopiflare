@@ -3,6 +3,7 @@ import { z } from "zod";
 import { toCsv } from "../exports/csv.ts";
 import type { Env } from "../env.ts";
 import { ServiceError } from "../errors.ts";
+import { type AccountView, accountsByEmail } from "./accounts-admin.ts";
 import { Actor, DayString, addDays, auditStatement, likeEscape, loadBrand, newId, notFound, placeholders } from "./audit.ts";
 import { FULFILLMENT_STATES } from "./orders-admin.ts";
 
@@ -268,6 +269,8 @@ export interface CustomerRow {
   lastOrderReference: string;
   shipCountry: string;
   totals: { currency: string; orders: number; spentMinor: number; refundedMinor: number }[];
+  /** Their customer account, or null. */
+  account: AccountView | null;
 }
 
 const CustomerListSchema = z.object({
@@ -280,7 +283,8 @@ async function customerDetails(env: Env, brandId: number, prefix: string, groups
   if (groups.length === 0) return [];
   const emails = groups.map((g) => g.email);
   const numbers = groups.map((g) => g.last_number);
-  const [tot, latest] = await Promise.all([
+  const [accounts, tot, latest] = await Promise.all([
+    accountsByEmail(env, emails),
     env.DB.prepare(
       `SELECT lower(customer_email) AS email, currency, COUNT(*) AS orders, SUM(total_minor) AS spent, SUM(refunded_minor) AS refunded FROM orders WHERE brand_id = ? AND lower(customer_email) IN (${placeholders(emails.length)}) GROUP BY lower(customer_email), currency`,
     )
@@ -301,6 +305,7 @@ async function customerDetails(env: Env, brandId: number, prefix: string, groups
     lastOrderReference: `${prefix}${g.last_number}`,
     shipCountry: latestBy.get(g.last_number)?.ship_country ?? "",
     totals: tot.results.filter((t) => t.email === g.email).map((t) => ({ currency: t.currency, orders: t.orders, spentMinor: t.spent, refundedMinor: t.refunded })),
+    account: accounts.get(g.email) ?? null,
   }));
 }
 
@@ -344,7 +349,12 @@ export async function getCustomer(env: Env, rawInput: unknown) {
       .bind(brandId, email)
       .all<{ email: string; n: number; first_at: string; last_at: string; last_number: number }>()
   ).results;
-  if (summary.length === 0) throw notFound("customer");
+  if (summary.length === 0) {
+    // An account without an order yet.
+    const account = (await accountsByEmail(env, [email])).get(email);
+    if (!account) throw notFound("customer");
+    return { customer: { email, name: account.name, orderCount: 0, firstOrderAt: null, lastOrderAt: null, lastOrderNumber: null, lastOrderReference: null, shipCountry: "", totals: [], account, phone: null, address: null }, orders: [], nextCursor: null };
+  }
   const [customer] = await customerDetails(env, brandId, brand.order_prefix, summary);
   const latest = await env.DB.prepare(
     "SELECT customer_phone, ship_line1, ship_line2, ship_city, ship_state, ship_postal_code, ship_country FROM orders WHERE brand_id = ? AND number = ?",

@@ -3,6 +3,7 @@ import type { Addon, AddonEmail } from "../addon.ts";
 import type { Env } from "../env.ts";
 import { ServiceError } from "../errors.ts";
 import { auditStatement } from "../services/audit.ts";
+import { ACCOUNTS_KEY, SIGN_IN_EMAILS_A_DAY, parseAccountSettings } from "../services/accounts-config.ts";
 import { emailConfigured } from "../services/email-config.ts";
 import { oneLine, textToHtml } from "../services/email.ts";
 import { runtime, type HostDeps } from "./runtime.ts";
@@ -10,7 +11,7 @@ import { setStateStatement } from "./state.ts";
 
 // Emails from add-ons. They wait in the same `email_outbox` as the store's own (kind `addon:<id>`) but are sent here, after the store's own and
 // inside a daily limit, so a newsletter can never use up the sending allowance that order confirmations need. On Resend's free plan (100 a day): 70 here and
-// 15 contact notices (services/email.ts) leave 15 for orders.
+// 15 contact notices (services/email.ts) leave 15 for orders. With customer accounts on, 20 of the 70 are for sign-in codes (services/accounts.ts).
 //
 // Checked 2026-12-23 (https://resend.com/docs/api-reference/emails/send-batch-emails): POST /emails/batch takes an array of up to 100 emails with
 // `from`, `to`, `subject`, `html`, `text`, `reply_to`, `headers`, `tags`; `Idempotency-Key` up to 256 characters, kept 24 hours; the answer is
@@ -20,6 +21,8 @@ import { setStateStatement } from "./state.ts";
 export const RESEND_BATCH_ENDPOINT = "https://api.resend.com/emails/batch";
 export const DEFAULT_DAILY_LIMIT = 70;
 export const MAX_DAILY_LIMIT = 2_000;
+/** What is left of the free plan's day for add-ons while customer accounts are on. A limit above 70 means a bigger plan, and stays as it is. */
+const WITH_ACCOUNTS = DEFAULT_DAILY_LIMIT - SIGN_IN_EMAILS_A_DAY;
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/;
 const CORE = "core";
 
@@ -51,9 +54,11 @@ export function queueAddonEmail(env: Env, input: { addonId: string; ref: string;
 export async function emailAllowance(env: Env, nowMs = Date.now()): Promise<{ configured: boolean; dailyLimit: number; sentToday: number; /** How many `consent` emails one add-on may queue in 24 hours. */ consentADay: number }> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const rows = (await env.DB.prepare("SELECT key, value FROM addon_state WHERE brand_id = ? AND addon_id = ? AND key IN ('email_daily_limit', 'email_sent')").bind(getBrandId(env), CORE).all<{ key: string; value: string }>()).results;
+  const accounts = await env.DB.prepare("SELECT value_json FROM content_blocks WHERE brand_id = ? AND key = ?").bind(getBrandId(env), ACCOUNTS_KEY).first<{ value_json: string }>();
   const read = (k: string): any => { const r = rows.find((x) => x.key === k); return r ? JSON.parse(r.value) : null; };
   const sent = read("email_sent") as { day: string; n: number } | null;
-  const dailyLimit = (read("email_daily_limit") as number | null) ?? DEFAULT_DAILY_LIMIT;
+  const saved = (read("email_daily_limit") as number | null) ?? DEFAULT_DAILY_LIMIT;
+  const dailyLimit = saved <= DEFAULT_DAILY_LIMIT && parseAccountSettings(accounts?.value_json).enabled ? Math.min(saved, WITH_ACCOUNTS) : saved;
   return { configured: emailConfigured(env), dailyLimit, sentToday: sent?.day === day ? sent.n : 0, consentADay: Math.max(1, Math.floor(dailyLimit / CONSENT_SHARE)) };
 }
 
@@ -119,7 +124,8 @@ const LOST_AFTER = "-10 minutes";
 /** The provider keeps a key for 24 hours. A group older than this is not asked again: it was most likely sent. */
 const KEY_LIVES = "-23 hours";
 const SENT_TODAY = "COALESCE((SELECT CASE WHEN json_extract(value, '$.day') = ?3 THEN json_extract(value, '$.n') ELSE 0 END FROM addon_state WHERE brand_id = ?1 AND addon_id = 'core' AND key = 'email_sent'), 0)";
-const LIMIT = `COALESCE((SELECT CAST(value AS INTEGER) FROM addon_state WHERE brand_id = ?1 AND addon_id = 'core' AND key = 'email_daily_limit'), ${DEFAULT_DAILY_LIMIT})`;
+const SAVED_LIMIT = `COALESCE((SELECT CAST(value AS INTEGER) FROM addon_state WHERE brand_id = ?1 AND addon_id = 'core' AND key = 'email_daily_limit'), ${DEFAULT_DAILY_LIMIT})`;
+const LIMIT = `(SELECT CASE WHEN n <= ${DEFAULT_DAILY_LIMIT} AND EXISTS (SELECT 1 FROM content_blocks WHERE brand_id = ?1 AND key = '${ACCOUNTS_KEY}' AND json_extract(value_json, '$.enabled') = 1) THEN MIN(n, ${WITH_ACCOUNTS}) ELSE n END FROM (SELECT ${SAVED_LIMIT} AS n))`;
 
 /** Sends what is waiting, up to the daily limit. Never throws. */
 export async function sendAddonEmails(env: Env, addons: readonly Addon[], deps: HostDeps): Promise<SendReport> {

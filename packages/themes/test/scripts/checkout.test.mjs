@@ -41,6 +41,26 @@ function fakeStripe({ loadResult = { type: "success" }, throwOn } = {}) {
 beforeEach(() => { localStorage.clear(); stubBrowser(); cleanup = trackListeners(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
+describe("a signed-in customer's saved address", () => {
+  const contact = { name: "Sam", address: { line1: "1 St", city: "Town", postal_code: "1", country: "US" } };
+  const run = async (stripe) => {
+    seed([{ variantId: "v1", quantity: 1 }]);
+    initCheckout(page(), { fetch: mockFetch({ "/api/cart/quote": (_u, _i, c) => quote(c), "/api/checkout": res({ clientSecret: "cs_test_secret_abcdefghij", contact }) }), loadStripe: async () => stripe.ctor });
+    await vi.waitFor(() => expect(state()).toBe("ready"));
+  };
+  it("goes to Stripe's form as a contact", async () => {
+    const stripe = fakeStripe();
+    await run(stripe);
+    expect(stripe.rec.create).toEqual([{ layout: "expanded", contacts: [contact] }]);
+  });
+  it("never stands in the way: a form that refuses it is made without it", async () => {
+    const stripe = fakeStripe();
+    const ctor = (k, o) => { const c = stripe.ctor(k, o); return { initCheckoutFormSdk: (x) => { const sdk = c.initCheckoutFormSdk(x); return { ...sdk, createForm: (f) => { if (f.contacts) throw new Error("no"); return sdk.createForm(f); } }; } }; };
+    await run({ ctor });
+    expect(stripe.rec.create).toEqual([{ layout: "expanded" }]);
+  });
+});
+
 describe("checkout page", () => {
   it("quotes the cart, then starts the embedded form with the secret from the engine", async () => {
     seed([{ variantId: "v1", quantity: 2 }]);

@@ -47,5 +47,5 @@ Stripe **test** keys in `demo/.dev.vars` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHAB
 loads from `js.stripe.com`, so that part needs the internet. That flow has not been run end to end against the demo yet.
 
 The sample content is made up and claim-free: the policy wording says nothing ships and nothing is sold, and the pictures are plain
-placeholder drawings (`demo/seed/media/`). The files `demo/seed/0001_demo_store.sql` and `0002_demo_content.sql` run once each, in order;
+placeholder drawings (`demo/seed/media/`). The files in `demo/seed/` run once each, in order;
 `pnpm demo:reset` runs them again. The admin is the real one.

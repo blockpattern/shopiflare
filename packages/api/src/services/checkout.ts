@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sessionIdForCheckout } from "../analytics/ingest.ts";
 import type { Env } from "../env.ts";
 import { type CartLine, MAX_CART_LINES, encodeCartMetadata, isValidVariantId } from "../stripe/cart-metadata.ts";
+import { type CustomerAddress, checkoutCustomer } from "./accounts.ts";
 import { loadMaxQtyPerLine } from "./settings.ts";
 
 // Creates a Stripe Checkout Session for a cart, shown inside /checkout as Stripe's embedded form (ui_mode `form`). Prices are read from `variant_prices` in the requested
@@ -73,6 +74,8 @@ export interface CheckoutResult {
   /** Goes to the browser, which hands it to Stripe.js to show the form. Not a secret from the shopper, but never log it. */
   clientSecret: string;
   sessionId: string;
+  /** A signed-in customer's saved address, for Stripe's form (see `contacts` in the shared checkout script). */
+  contact?: StripeContact;
 }
 
 interface VariantRow {
@@ -186,6 +189,13 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
     if (analyticsSessionId) body.set("metadata[an_sid]", analyticsSessionId);
   }
 
+  // A signed-in customer pays with the address of their account. Checked 2026-12-24: `customer_email` is "used when the Customer object is created", so it goes
+  // with customer_creation=always (docs.stripe.com/api/checkout/sessions/create), and the embedded form lists it as supported and shows it without letting
+  // the shopper change it (docs.stripe.com/checkout/form/quickstart). It says who pays and opens nothing: orders are matched by it, as for a guest.
+  const customer = deps.request ? await checkoutCustomer(env, deps.request) : null;
+  if (customer) body.set("customer_email", customer.email);
+  const contact = posted && customer?.address && countries.includes(customer.address.country) ? stripeContact(customer.name, customer.address) : null;
+
   const doFetch = deps.fetchImpl ?? fetch;
   let response: Response;
   try {
@@ -209,8 +219,20 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
     console.error("checkout: Stripe rejected the session", response.status, payload?.error?.message);
     throw new CheckoutError("stripe_error", 502, "payment provider error");
   }
-  return { clientSecret: payload.client_secret, sessionId: payload.id };
+  return { clientSecret: payload.client_secret, sessionId: payload.id, ...(contact ? { contact } : {}) };
 }
+
+/** One of Stripe's `contacts`: "saved addresses in the embedded form. The first contact is automatically selected" (docs.stripe.com/js/custom_checkout/create_form, read 2026-12-24). */
+export interface StripeContact {
+  name: string;
+  phone?: string;
+  address: { line1: string; line2?: string; city: string; state?: string; postal_code: string; country: string };
+}
+const stripeContact = (name: string, a: CustomerAddress): StripeContact => ({
+  name,
+  ...(a.phone ? { phone: a.phone } : {}),
+  address: { line1: a.line1, ...(a.line2 ? { line2: a.line2 } : {}), city: a.city, ...(a.state ? { state: a.state } : {}), postal_code: a.postalCode, country: a.country },
+});
 
 function parseCountries(json: string): string[] {
   try {

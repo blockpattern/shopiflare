@@ -37,6 +37,8 @@ export const CAPABILITIES: [string, string[]][] = [
   ["#/settings/markets", ["Countries you sell to", "Default currency", "Select all shown", "Clear all", "Currencies and exchange rates", "Add currency", "Edit USD", "Apply rate change: preview"]],
   ["#/settings/tax", ["How prices relate to tax"]],
   ["#/settings/checkout", ["Maximum quantity per line", "Digital downloads", "Downloads per file", "Days to download", "Stripe", "Webhook URL", "Events to subscribe to", "Check again"]],
+  ["#/settings/accounts", ["Let customers have an account", "Sign-in emails a day"]],
+  ["#/customers", ["Everyone who ordered", "Has an account"]],
   ["#/settings/emails", ["Order confirmation", "Shipping notice", "Refund notice", "Contact reply"]],
   ["#/settings/addons", ["In this store", "Add-ons you can get", "Shopify Migration", "MCP Server", "Reviews", "Email Marketing", "Coming Soon", "How to add one"]],
   ["#/settings/staff", ["Add a person", "Role for owner@demo.local", "Remove owner@demo.local"]],

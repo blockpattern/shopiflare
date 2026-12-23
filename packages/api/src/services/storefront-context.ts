@@ -2,6 +2,7 @@ import { getBrandId, mediaUrl } from "@shopiflare/shared";
 import type { AnnouncementView, FooterView, MarqueeView, NavLink, PolicyCopy, SiteContext, ThemeManifest, ThemeSectionDef } from "@shopiflare/shared";
 import { type ContentBlockTypes, DEFAULT_FOOTER_DISCLAIMER, parseContentBlock } from "../content/schemas.ts";
 import type { Env } from "../env.ts";
+import { ACCOUNTS_KEY, accountsOn } from "./accounts-config.ts";
 import { fillPlaceholders, parseStringArray } from "./storefront-util.ts";
 
 // Builds the `SiteContext` every storefront page shares: store facts, currency choice, navigation, marquee,
@@ -32,6 +33,8 @@ export interface BaseBrand {
   themeSettingsJson: string | null;
   /** The store sells at least one digital product. */
   hasDigital: boolean;
+  /** Customer accounts are on (Settings) and codes can be sent. */
+  accounts: boolean;
 }
 
 export interface BaseCurrency {
@@ -123,6 +126,7 @@ export async function loadStoreBase(env: Env, nowMs: number = Date.now(), force 
       themeId: b.theme_id,
       themeSettingsJson: b.theme_settings_json,
       hasDigital: b.has_digital === 1,
+      accounts: accountsOn(env, blockRows.find((r) => r.key === ACCOUNTS_KEY)?.value_json),
     },
     currencies: cur.map((r) => ({ currency: r.currency, symbol: r.symbol, countries: parseStringArray(r.countries_json).map((c) => c.toUpperCase()) })),
     blocks,
@@ -199,6 +203,8 @@ export interface BuiltContext {
   cacheCountry: string;
 }
 
+/** The same for every visitor, because public pages are cached: never a name, never "sign out". */
+const ACCOUNT_LINK: NavLink = { label: "Account", url: "/account" };
 const SUPPORT_SLUG = /ship|deliver|return|refund|warrant|about/i;
 
 export function policyCopyOf(base: StoreBase): PolicyCopy {
@@ -225,7 +231,7 @@ export function buildSiteContext(base: StoreBase, input: ContextInput, preview =
 
   const live = base.collections.filter((c) => c.hasProducts);
   const headerNav: NavLink[] = base.nav.header.length > 0 ? base.nav.header : [...live.map((c) => ({ label: c.title, url: `/collections/${c.slug}` })), { label: "Track order", url: "/track" }, { label: "Contact", url: "/contact" }];
-  const supportLinks: NavLink[] = [{ label: "Track your order", url: "/track" }, { label: "Contact us", url: "/contact" }, ...base.policyPages.filter((p) => SUPPORT_SLUG.test(p.slug)).map((p) => ({ label: p.title, url: p.path }))];
+  const supportLinks: NavLink[] = [{ label: "Track your order", url: "/track" }, { label: "Contact us", url: "/contact" }, ...(base.brand.accounts ? [ACCOUNT_LINK] : []), ...base.policyPages.filter((p) => SUPPORT_SLUG.test(p.slug)).map((p) => ({ label: p.title, url: p.path }))];
   const legalLinks: NavLink[] = base.policyPages.filter((p) => !SUPPORT_SLUG.test(p.slug)).map((p) => ({ label: p.title, url: p.path }));
   const derivedColumns = [
     { title: "Shop", links: live.length > 0 ? live.map((c) => ({ label: c.title, url: `/collections/${c.slug}` })) : [{ label: "All products", url: "/collections/all" }] },
@@ -272,6 +278,7 @@ export function buildSiteContext(base: StoreBase, input: ContextInput, preview =
     mediaBase,
     contentVersion: base.brand.contentVersion,
     preview,
+    ...(base.brand.accounts && !headerNav.some((l) => l.url === ACCOUNT_LINK.url) ? { account: ACCOUNT_LINK } : {}),
     ...(input.themeSettings ? { themeSettings: input.themeSettings } : {}),
   };
   return { ctx, currencySource: picked.source, cacheCountry: outsideMarkets ? "OUT" : (visitorCountry ?? "") };

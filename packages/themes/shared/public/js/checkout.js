@@ -15,6 +15,17 @@ import { API, ATTR, EVENTS, STORAGE, STRIPE_JS, TEXT, sel } from "./contract.js"
 import { buildView, checkoutErrorMessage, clearCart, createCheckout, fetchQuote, formatMoney, loadCart, normalizeOrderStatus, reasonText, removeLine, saveCart, setCurrency } from "./cart-store.js";
 import { $, getStorage, h, reducedMotion } from "./dom.js";
 
+/**
+ * `contact`: the delivery address a signed-in customer saved. Stripe selects the first of `contacts` in the form, and the shopper can change it
+ * (docs.stripe.com/js/custom_checkout/create_form, read 2026-12-24). A form that does not take it is made without it: nobody loses a sale over an address.
+ */
+function createForm(checkout, contact) {
+  if (contact) {
+    try { return checkout.createForm({ layout: "expanded", contacts: [contact] }); } catch (err) { console.error("checkout: the saved address could not be used", err); }
+  }
+  return checkout.createForm({ layout: "expanded" });
+}
+
 let stripeLoading = null;
 /** Loads Stripe.js once. Resolves to the Stripe constructor, or null when it could not load (offline, blocked). */
 export function loadStripeJs() {
@@ -139,7 +150,7 @@ export function initCheckout(root, opts = {}) {
       // developerTools.assistant.enabled=false hides Stripe's test-mode "assistant" panel from shoppers (js/initializing, checked 2026-12-22).
       const stripe = StripeCtor(publishableKey, { developerTools: { assistant: { enabled: false } } });
       const checkout = stripe.initCheckoutFormSdk({ clientSecret: res.clientSecret, appearance: appearanceFrom(root) });
-      const form = checkout.createForm({ layout: "expanded" });
+      const form = createForm(checkout, res.contact);
       setEmbed("mounting", TEXT.ckPaymentLoading);
       form.mount(`#${mountEl.id}`);
       const loaded = await checkout.loadActions();

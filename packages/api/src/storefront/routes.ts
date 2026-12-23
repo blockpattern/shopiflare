@@ -10,6 +10,7 @@ import { breadcrumbLd, buildSitemap, robotsTxt } from "../services/storefront-se
 import { toIso } from "../services/storefront-util.ts";
 import { downloadFile } from "../services/order-files.ts";
 import { getOrderBySession, getOrderByToken, lookupOrderToken, SESSION_PATTERN } from "../services/tracking.ts";
+import { handleAccount } from "./account.ts";
 import { html, readBody, redirect, wantsHtml } from "./http.ts";
 import { type ThemeRegistry, resolveActiveTheme } from "./themes.ts";
 import { checkoutHtml, confirmationHtml, fillCollection, fillHome, fillProduct, headOf } from "../addons/places.ts";
@@ -26,6 +27,8 @@ import { type HostDeps, addonsOf } from "../addons/runtime.ts";
 //        -> one file of a digital product (services/order-files.ts); a page in the store's own look when it is closed
 //   /checkout/success  /order/:token  /track  (GET and POST)  and every POST
 //        -> never cached (`cache-control: private, no-store`), noindex
+//   /account (GET and POST, only while customer accounts are on)
+//        -> storefront/account.ts: never cached, noindex
 //   /checkout/cancel and /cart -> 302 /
 
 export interface SiteDeps {
@@ -58,6 +61,11 @@ export async function handleSite(request: Request, env: Env, deps: SiteDeps): Pr
   }
   if (path === "/checkout/cancel" || path === "/cart") return redirect("/", 302);
 
+  if (path === "/account") {
+    const account = await accountRoute(request, env, deps, url);
+    if (account) return account;
+  }
+
   const route = matchRoute(path);
   if (!route) {
     if (!isRead) return null;
@@ -69,6 +77,15 @@ export async function handleSite(request: Request, env: Env, deps: SiteDeps): Pr
 
   return await guard(async () => {
     return method === "POST" ? await handlePost(route, request, env, deps, url) : await handleGet(route, request, env, deps, url);
+  });
+}
+
+/** Null while accounts are off: the address is then unknown, like any other. */
+async function accountRoute(request: Request, env: Env, deps: SiteDeps, url: URL): Promise<Response | null> {
+  if (!(await loadStoreBase(env))?.brand.accounts) return null;
+  return await guard(async () => {
+    const page = await pageContext(request, env, deps, url);
+    return page ? await handleAccount({ request, env, theme: page.theme, ctx: page.ctx, base: page.base }) : unavailable();
   });
 }
 

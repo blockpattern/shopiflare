@@ -355,3 +355,11 @@ All optional, and absent in a store that sells no files, so a theme without them
   link when `url` is not null. Do not put a `download` attribute on it: a refusal is a page. With `digitalOnly`, `shipTo` is empty and `timeline` is `[]`.
 - `CheckoutPageData.digital?: true`. Put `data-sf-posted` on every line about delivery or shipping, only when it is true. `checkout.js` hides them while
   the cart holds only files.
+
+## Customer accounts
+Optional. While the owner has accounts on, `ctx.account` is `{ label, url }`: draw it as a link in the header, on phones too. It is absent when accounts are off or the
+header menu already has the link. Pages are cached and the same for everybody, so never show a name or "Sign out" there.
+
+`/account` works in every theme: the engine writes the forms and the theme's `page` function draws them. To style them, use the classes `form`, `frow`, `field`, `btn`, `btn--quiet`, `alert`,
+`small`, `muted`, and `.sf-acc` around them all. A theme that wants its own page adds `account(ctx, data)`; print `data.bodyHtml` raw and give the page one `h1`, `data.title`.
+A checkout script of your own can pass `contact` from the answer of `/api/checkout` to `createForm({ contacts: [contact] })`.

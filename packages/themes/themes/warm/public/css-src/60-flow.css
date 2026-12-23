@@ -57,3 +57,5 @@
 .file__b { flex: 1 1 14rem; min-width: 0; }
 .file p { margin: 0; }
 .file__n { font-weight: 600; overflow-wrap: anywhere; }
+/* the account page: forms inside long text keep the interface typeface */
+.sf-acc form { font-family: var(--ui); }
