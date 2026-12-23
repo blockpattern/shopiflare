@@ -11,6 +11,9 @@
 export const CART_METADATA_VERSION = "1";
 export const MAX_CART_LINES = 20; // 2 fixed keys + 20 lines is far below Stripe's 50-key limit
 
+/** Codes one order can use: a discount code. Their metadata is written in services/checkout-codes.ts. */
+export const MAX_CODES = 1;
+
 export interface CartLine {
   variantId: string;
   quantity: number;

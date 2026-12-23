@@ -31,7 +31,7 @@ export function checkoutMain(ctx: SiteContext, d: CheckoutPageData): string {
   return `<div class="halves ck" data-sf-checkout data-sf-pk="${esc(key)}" data-sf-support="${esc(ctx.store.supportEmail)}">
 <section class="halves__l ground" aria-labelledby="ck-order"><h1 class="flow__h">Checkout</h1><h2 id="ck-order" class="flow__h2">Your order</h2>
 <div data-sf-checkout-lines aria-busy="true"><p class="muted">Checking your cart.</p></div>
-<div class="flow__totals" data-sf-checkout-totals hidden><div class="row row--total"><span>Subtotal</span><strong data-sf-checkout-subtotal></strong></div>${ctx.policy.shipping ? `<p class="small muted"${posted}>${esc(ctx.policy.shipping)}</p>` : ""}</div>
+<div class="flow__totals" data-sf-checkout-totals hidden><div class="row row--total"><span>Subtotal</span><strong data-sf-checkout-subtotal></strong></div>${ctx.policy.shipping ? `<p class="small muted"${posted}>${esc(ctx.policy.shipping)}</p>` : ""}</div>${d.codes ? `\n<div data-sf-checkout-codes></div>` : ""}
 <p class="sf-sr-only" data-sf-checkout-status role="status"></p>${d.addonHtml ?? ""}
 ${policyFacts(ctx, posted)}</section>
 <section class="halves__r inv" aria-labelledby="ck-pay"><div class="halves__stick"><h2 id="ck-pay" class="flow__h2">Payment</h2>
@@ -59,7 +59,7 @@ function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const tr = posted ? o.tracking : null;
   const tracking = tr && (tr.number || tr.url) ? `<h2 class="flow__h2">Tracking</h2><p>${tr.carrier ? `${esc(tr.carrier)}: ` : ""}${tr.url ? `<a class="hit" href="${esc(href(tr.url))}" rel="noopener">${esc(tr.number || "Track the parcel")}</a>` : esc(tr.number ?? "")}</p>` : "";
   return `${files(o)}<h2 class="flow__h2">What you ordered</h2><ul class="ord">${items}</ul>
-<div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div><div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}
+<div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div>${(o.adjustments ?? []).map((a) => `<div class="row"><span>${esc(a.label)}</span><span>${m(a.amountMinor)}</span></div>`).join("")}<div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}
 <dl class="plain-facts"><div><dt>Order</dt><dd>${esc(o.reference)}</dd></div><div><dt>Placed</dt><dd>${esc(o.createdAt.slice(0, 10))}</dd></div>${posted ? `<div><dt>Delivering to</dt><dd>${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}</dd></div>` : ""}</dl>`;
 }
 

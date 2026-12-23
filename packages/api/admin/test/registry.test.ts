@@ -61,7 +61,7 @@ describe("every page and search target, drawn for real", () => {
   beforeAll(async () => { a = await bootAdmin({ setup: (db) => addOrder(db) }); }, 30_000);
   afterAll(() => a.dom.window.close());
 
-  const ids: Record<string, string> = { "/orders/:id": "/orders/ord_1", "/products/:id": "/products/prd_bottle", "/customers/:email": "/customers/kari%40example.net", "/products/categories/:id": "/products/categories/col_desk", "/analytics/:tab": "/analytics/live" };
+  const ids: Record<string, string> = { "/orders/:id": "/orders/ord_1", "/marketing/discounts/:id": "/marketing/discounts/dsc_demo", "/products/:id": "/products/prd_bottle", "/customers/:email": "/customers/kari%40example.net", "/products/categories/:id": "/products/categories/col_desk", "/analytics/:tab": "/analytics/live" };
   it.each(R.PAGES.map((p: any) => [p.id, p]))("%s opens without an error", async (_id, p: any) => {
     await a.go(`#${ids[p.path] ?? p.path}`);
     expect(a.$(".errbox")?.textContent ?? "").toBe("");

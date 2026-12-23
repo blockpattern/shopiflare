@@ -3,8 +3,9 @@
 // Nothing here is a claim about the store: strings are mechanical interface text only. Claims (shipping, delivery, warranty,
 // returns) come from the theme, which gets them from ctx.policy, and are passed to the scripts as data attributes.
 
-/** localStorage keys. All three are functional (cart, chosen currency, the owner's "do not count my visits" flag). */
-export const STORAGE = { cart: "sf:cart:v1", currency: "sf:currency", ignoreAnalytics: "sf:analytics-ignore" };
+/** Storage keys, all functional: the cart, the chosen currency, the owner's "do not count my visits" flag, the open checkout a code is held for, and the codes in use
+ *  (that last one in sessionStorage). */
+export const STORAGE = { cart: "sf:cart:v1", currency: "sf:currency", ignoreAnalytics: "sf:analytics-ignore", checkoutId: "sf:checkout", codes: "sf:codes" };
 
 /** The engine's public endpoints the scripts use (packages/api/src/index.ts, public/api.ts, analytics/ingest.ts, services/*). */
 export const API = {
@@ -71,6 +72,8 @@ export const ATTR = {
   posted: "data-sf-posted",
   checkoutTotals: "data-sf-checkout-totals",
   checkoutSubtotal: "data-sf-checkout-subtotal",
+  /** Empty: the script draws the code field in it. Printed only when the engine sets `codes` on the checkout page's data. */
+  checkoutCodes: "data-sf-checkout-codes",
   checkoutStatus: "data-sf-checkout-status",
   checkoutError: "data-sf-checkout-error",
   checkoutEmbed: "data-sf-checkout-embed",
@@ -149,6 +152,16 @@ export const TEXT = {
   ckConfirmFailed: "The payment could not be completed, and you have not been charged. Try again, or reload the page if it keeps happening.",
   ckReload: "Reload the page",
   ckNotConfigured: (support) => `Checkout is not available yet. Please try again later${support ? ` or email ${support}` : ""}.`,
+  // codes at checkout
+  codeLabel: "Discount code",
+  codeApply: "Apply",
+  codeToPay: "To pay",
+  codeApplied: "Code added.",
+  codeRemoved: "Code removed.",
+  codeEmpty: "Type a code first.",
+  codeInUse: "That code is already in use here.",
+  codeFailed: "That code did not work. Check it and try again.",
+  codeTooMany: "Too many tries. Wait a few minutes and try again.",
   // confirmation
   cfStillConfirming: "Still confirming",
   cfSlow: "Your payment is taking longer than usual to confirm.",

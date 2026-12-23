@@ -8,6 +8,7 @@ import { type BuiltContext, type StoreBase, absoluteUrl, buildSiteContext, loadS
 import { RULES, clientAddress, hitRateLimit } from "../services/storefront-ratelimit.ts";
 import { breadcrumbLd, buildSitemap, robotsTxt } from "../services/storefront-seo.ts";
 import { toIso } from "../services/storefront-util.ts";
+import { codesOffered } from "../services/checkout-codes.ts";
 import { downloadFile } from "../services/order-files.ts";
 import { getOrderBySession, getOrderByToken, lookupOrderToken, SESSION_PATTERN } from "../services/tracking.ts";
 import { html, readBody, redirect, wantsHtml } from "./http.ts";
@@ -282,8 +283,8 @@ async function renderPage(route: Route, env: Env, page: Page, url: URL, draft: P
       case "contact":
         return html(theme.contact(ctx, contactData(ctx, "idle", null)));
       case "checkout": {
-        const addonHtml = await checkoutHtml(env, addons, page.deps);
-        return html(theme.checkout(ctx, { ...(addonHtml ? { addonHtml } : {}), meta: noindexMeta(ctx, "Checkout", "Review your order.", url.pathname), allowedCountries: base.brand.allowedCountries, ...(base.brand.hasDigital ? { digital: true as const } : {}), stripePublishableKey: /^pk_(test|live)_[A-Za-z0-9]{10,}$/.test(env.STRIPE_PUBLISHABLE_KEY ?? "") ? env.STRIPE_PUBLISHABLE_KEY! : null }));
+        const [addonHtml, codes] = await Promise.all([checkoutHtml(env, addons, page.deps), codesOffered(env)]);
+        return html(theme.checkout(ctx, { ...(addonHtml ? { addonHtml } : {}), meta: noindexMeta(ctx, "Checkout", "Review your order.", url.pathname), allowedCountries: base.brand.allowedCountries, ...(base.brand.hasDigital ? { digital: true as const } : {}), ...(codes ? { codes: true as const } : {}), stripePublishableKey: /^pk_(test|live)_[A-Za-z0-9]{10,}$/.test(env.STRIPE_PUBLISHABLE_KEY ?? "") ? env.STRIPE_PUBLISHABLE_KEY! : null }));
       }
       case "sitemap":
         return new Response(await buildSitemap(env, ctx, base), { status: 200, headers: { "content-type": "application/xml; charset=utf-8" } });

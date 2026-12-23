@@ -236,6 +236,7 @@ place. If the fetch fails it says so and the same link then works as a normal li
 <div data-sf-checkout data-sf-pk="{stripePublishableKey or empty}" data-sf-support="{ctx.store.supportEmail}">
   <div data-sf-checkout-lines></div>
   <div data-sf-checkout-totals hidden><strong data-sf-checkout-subtotal></strong></div>
+  <div data-sf-checkout-codes></div>   <!-- only when data.codes is true: see "Codes at the checkout" -->
   <p data-sf-checkout-status role="status" class="sf-sr-only"></p>
   <div data-sf-checkout-error role="alert" hidden></div>
   <div data-sf-checkout-embed data-state="idle"><p data-sf-checkout-note></p><div id="sf-checkout-mount" data-sf-checkout-mount></div></div>
@@ -355,3 +356,11 @@ All optional, and absent in a store that sells no files, so a theme without them
   link when `url` is not null. Do not put a `download` attribute on it: a refusal is a page. With `digitalOnly`, `shipTo` is empty and `timeline` is `[]`.
 - `CheckoutPageData.digital?: true`. Put `data-sf-posted` on every line about delivery or shipping, only when it is true. `checkout.js` hides them while
   the cart holds only files.
+
+## Codes at the checkout
+Both optional and absent in a store that uses no codes, so a theme without them keeps working: shoppers then have no field for a code.
+- `CheckoutPageData.codes?: true`. Print an empty `<div data-sf-checkout-codes></div>` after the totals, only when it is true. `checkout.js` draws the
+  field, what came off with a button to remove it, and "To pay". Its parts have the classes `.sf-ck__codebox`, `.sf-ck__codein`, `.sf-ck__codebtn` and
+  `.sf-ck__sum`; the shared stylesheet makes them follow your `--sf-*` colours.
+- `OrderPublicView.adjustments?: { label: string; amountMinor: number }[]`. On the confirmation and order pages, one line for each between the subtotal and
+  the total. The amounts are negative. Without these lines, the subtotal and the total of such an order do not add up on your page.

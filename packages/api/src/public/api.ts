@@ -53,6 +53,11 @@ export async function handlePublicApi(request: Request, env: Env, deps: Deps): P
 async function cartQuote(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request, 16_384);
   if (!body.ok) return json({ error: "invalid_cart" }, body.status);
+  // A price is cheap to ask for; whether a code works is not something to try in bulk.
+  if (Array.isArray(body.value["codes"]) && body.value["codes"].length > 0) {
+    const limit = await hitRateLimit(env, RULES.codes, clientAddress(request));
+    if (!limit.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limit.retryAfterSeconds) });
+  }
   try {
     const quote = await quoteCart(env, body.value);
     const mediaBase = (env.MEDIA_BASE_URL ?? "").replace(/\/+$/, "") || "/media";

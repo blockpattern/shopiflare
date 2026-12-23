@@ -27,6 +27,8 @@ export function normalizeOrder(o) {
     currency: o.currency ?? "",
     subtotalMinor: v("subtotalMinor", "subtotal_minor") ?? null,
     totalMinor: v("totalMinor", "total_minor") ?? 0,
+    discountMinor: v("discountMinor", "discount_minor") ?? 0,
+    discountCode: v("discountCode", "discount_code") ?? "",
     refundedMinor: v("refundedMinor", "refunded_minor") ?? 0,
     paymentStatus: v("paymentStatus", "payment_status") ?? "paid",
     fulfillmentStatus: v("fulfillmentStatus", "fulfillment_status") ?? "unfulfilled",

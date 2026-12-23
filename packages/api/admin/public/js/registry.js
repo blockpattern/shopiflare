@@ -33,6 +33,7 @@ const customers = () => import("./screens/customers.js");
 const inbox = () => import("./screens/inbox.js");
 const analytics = () => import("./screens/analytics.js");
 const store = () => import("./screens/store-pages.js");
+const discounts = () => import("./screens/discounts.js");
 const settings = () => import("./screens/settings.js");
 
 export const PAGES = [
@@ -69,6 +70,9 @@ export const PAGES = [
   { id: "store.policies", area: "store", path: "/store/policies", label: "Policies", words: ["delivery", "returns", "warranty", "refund policy", "shipping policy", "shipping rates", "legal", "privacy", "terms"], load: store },
   { id: "store.files", area: "store", path: "/store/files", label: "Images and videos", words: ["media", "files", "photos", "library", "upload"], load: () => import("./screens/media.js") },
 
+  { id: "marketing.discounts", area: "marketing", path: "/marketing/discounts", label: "Discounts", words: ["discount codes", "coupon", "coupons", "promo code", "promotion", "voucher", "sale", "percent off"], load: discounts },
+  { id: "marketing.discountNew", area: "marketing", path: "/marketing/discounts/new", label: "New discount", load: discounts, nav: false, parent: "marketing.discounts" },
+  { id: "marketing.discount", area: "marketing", path: "/marketing/discounts/:id", label: "Discount", load: discounts, nav: false, parent: "marketing.discounts" },
   { id: "marketing.google", area: "marketing", path: "/marketing/google", label: "Google Shopping", words: ["merchant center", "merchant centre", "product feed", "ads"], load: settings },
   { id: "marketing.signups", area: "marketing", path: "/marketing/signups", label: "Email sign-ups", words: ["newsletter", "subscribers", "mailing list"], load: inbox },
 
@@ -116,6 +120,8 @@ export const ITEMS = [
   ...S("store.menus", "field", [{ label: "Disclaimer", words: ["small print"], query: "part=footer" }, { label: "Tagline", query: "part=footer" }]),
   ...S("store.policies", "section", [{ label: "Policy copy", words: ["delivery wording", "returns wording", "warranty wording", "dispatch times"] }]),
   ...S("store.design", "section", [{ label: "Theme colours and options", words: ["accent colour", "typeface", "corners", "font", "style"], query: "page=style", at: "customise", when: "selectableThemes" }]),
+  ...S("marketing.discountNew", "action", [{ label: "Add discount", words: ["new discount code", "create coupon", "make a code"], at: "code", role: "owner" }]),
+  ...S("marketing.discountNew", "field", [{ label: "Minimum spend", words: ["minimum order"], at: "minimum-spend" }, { label: "Once per customer", words: ["one use each"] }]),
   ...S("marketing.google", "field", [{ label: "Merchant Center ID" }]),
   ...S("settings.store", "field", [
     { label: "Store name", words: ["shop name"] }, { label: "Legal name", words: ["company name"] }, { label: "ABN", words: ["business number", "company number"] },

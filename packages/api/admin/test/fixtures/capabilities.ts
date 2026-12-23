@@ -19,6 +19,8 @@ export const CAPABILITIES: [string, string[]][] = [
   ["#/customers/kari%40example.net", ["Latest shipping address", "Orders"]],
   ["#/customers/messages", ["Messages"]],
   ["#/marketing/signups", ["Export CSV"]],
+  ["#/marketing/discounts", ["Add discount", "WELCOME10", "Uses", "Taken off"]],
+  ["#/marketing/discounts/new", ["Code", "Make one up", "Percentage", "Amount", "The whole order", "Chosen items", "Minimum spend", "First day", "Last day", "Limit how often it can be used", "Once per customer", "Shoppers can use this code", "Create discount"]],
   ["#/marketing/google", ["Merchant Center ID", "Register with Google", "Create data source", "Sync now", "Offers"]],
   ["#/analytics", ["Overview", "Acquisition", "Audience", "Behaviour", "Technology", "Funnel", "Live"]],
   ["#/store/design", ["Add section", "Paste block", "Publish", "Discard", "Live preview", "Desktop", "Phone", "Undo", "Redo", "History"]],

@@ -276,7 +276,7 @@ route("/orders/:id", async (ctx) => {
     const hasCost = data.items.some((i) => i.unitCostUsdMinor !== null && i.unitCostUsdMinor !== undefined);
     const showMargin = hasCost && o.currency === "USD";
     const cols = ["Product", "Qty", "Price", ...(hasCost ? ["Cost (USD)"] : []), ...(showMargin ? ["Margin"] : []), "Total"];
-    const shipping = o.subtotalMinor === null ? null : o.totalMinor - o.subtotalMinor;
+    const shipping = o.subtotalMinor === null ? null : o.totalMinor - o.subtotalMinor + o.discountMinor;
     return h("section", { class: "pn flush", "aria-labelledby": "it-h" },
       h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "it-h" }, "Items")),
       data.items.length
@@ -296,6 +296,7 @@ route("/orders/:id", async (ctx) => {
         : h("p", { class: "fq-empty" }, "No items are recorded on this order."),
       h("div", { class: "tot" },
         o.subtotalMinor !== null && h("div", null, h("span", { class: "mu" }, "Subtotal"), h("span", { class: "num" }, moneyOf(o.subtotalMinor, o.currency))),
+        o.discountMinor > 0 && h("div", null, h("span", { class: "mu" }, `Discount${o.discountCode ? ` (${o.discountCode})` : ""}`), h("span", { class: "num" }, `−${moneyOf(o.discountMinor, o.currency)}`)),
         shipping !== null && (o.requiresShipping || shipping !== 0) && h("div", null, h("span", { class: "mu" }, "Shipping and other"), h("span", { class: "num" }, shipping === 0 ? "Included" : moneyOf(shipping, o.currency))),
         h("div", { class: "grand" }, h("span", null, `Total (${o.currency})`), h("span", { class: "num" }, moneyOf(o.totalMinor, o.currency))),
         o.refundedMinor > 0 && h("div", null, h("span", { class: "mu" }, "Refunded"), h("span", { class: "num" }, `−${moneyOf(o.refundedMinor, o.currency)}`))));

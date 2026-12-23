@@ -6,6 +6,16 @@ Installs pin an exact version. Each entry says what an install must do when it b
 First extraction from the original single-store repo (`core/` at its commit 1f70ca0). Migrations 0001 to 0017. Nothing to do for an
 install that already runs this code from `core/`: the schema and behaviour are identical.
 
+### Discount codes (added before the first tagged release)
+- Marketing > Discounts: a percentage or an amount for each currency, first and last day, minimum spend, a limit, once per customer, the whole order or chosen products and
+  categories. Shoppers type the code on the checkout page. See `docs/discounts-and-gift-cards.md`.
+- **Migration 0025** adds `discount_codes`, `discount_uses`, and `discount_minor` and `discount_code` on orders. Run it before deploying. A store without codes shows the
+  same pages and sends Stripe the same request as before.
+- Recommended: add the event `checkout.session.expired` to the store's Stripe webhook. Then a code held by an abandoned checkout is free right away; without it, the
+  store asks Stripe within the hour (it needs the cron that new stores have).
+- An order whose total at Stripe is not its subtotal minus its discount is now held for review.
+- Themes of your own: print `data-sf-checkout-codes` and `OrderPublicView.adjustments` to show codes. See "Codes at the checkout" in `docs/themes.md`.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.

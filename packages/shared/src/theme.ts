@@ -281,6 +281,8 @@ export interface OrderPublicView {
   downloads?: { name: string; /** 0 when there is no size to show. */ sizeBytes: number; /** Null when it can no longer be downloaded: show `note` instead of a link. */ url: string | null; /** Why there is no link, or what is left ("4 of 5 downloads left, until 21 January 2027"). */ note: string | null }[];
   /** True when nothing in the order is posted (only files): leave out the delivery address and parcel steps. */
   digitalOnly?: boolean;
+  /** What came off the subtotal (a discount code), as negative amounts. Show one line each between the subtotal and the total. Absent when nothing did. */
+  adjustments?: { label: string; amountMinor: number }[];
 }
 
 export interface TrackFormData {
@@ -312,6 +314,8 @@ export interface CheckoutPageData {
   addonHtml?: string;
   /** True when the store sells files. Put `data-sf-posted` on the lines about delivery and shipping: the checkout script hides them when the cart holds only files. */
   digital?: true;
+  /** True when the store has a discount code that can be used. Put `<div data-sf-checkout-codes></div>` right after the totals: the checkout script draws the field and what a code takes off in it. */
+  codes?: true;
 }
 
 /** One owner-editable theme setting. Only these two kinds exist so that every value can be validated and emitted safely as CSS. */

@@ -93,7 +93,7 @@ For the tab badges: `{ "total": 128, "byFulfillment": { "unfulfilled": 6, ... },
 ### `GET /api/admin/order-export`
 Same filters as `order-search` (no cursor). Responds with a **CSV file** (`text/csv`, `Content-Disposition: attachment`), newest first, at most 500 rows
 (`X-Export-Truncated: 1` when more matched). Columns: Order, Date, Name, Email, Country, Currency, Total, Total (minor units), Refunded (minor units),
-Payment, Fulfilment, Needs review, Tracking number, Tracking carrier. Cells are formula-injection safe. Use a normal link/`window.location` (GET).
+Payment, Fulfilment, Needs review, Tracking number, Tracking carrier, Subtotal (minor units), Discount code, Discount (minor units). Cells are formula-injection safe. Use a normal link/`window.location` (GET).
 
 ### `GET /api/admin/orders/:id/notes` / `POST /api/admin/orders/:id/notes`
 Internal notes (append-only; stored as `order_events` rows of type `note`, never shown to customers).
@@ -120,6 +120,19 @@ Webhook handlers added (events verified on docs.stripe.com/api/events/types): `c
 Dashboard), `charge.dispute.created` (sets `payment_status = 'disputed'`, flags `needs_review`), `refund.failed` (marks the refund row failed, re-syncs). Subscribe the endpoint to these too.
 
 ---------------------------------------------------------------------------------------------------------------------
+
+### Discount codes
+What a code does, and how the sums stay right: [discounts-and-gift-cards.md](discounts-and-gift-cards.md). Anybody on the staff can read; changes are the owner's.
+- `GET /discounts?q=&cursor=&limit=` -> `{ "discounts": [Discount], "nextCursor": 12 | null }`, newest first. `q` is the start of a code.
+- `GET /discounts/:id` -> `{ "discount": Discount, "products": [{ id, title }], "orders": [{ id, reference, currency, amountMinor, createdAt }] }` (its last 20 orders).
+- `POST /discounts`, `PATCH /discounts/:id` (owner; any subset) -> the same as `GET /discounts/:id`. `409 code_taken`; `409 code_in_use` when a code that was used would get another name.
+- `DELETE /discounts/:id` (owner) -> `{ "ok": true }`. `409 code_in_use` when it was used or is in an open checkout: switch it off instead.
+```
+Discount = { "id", "code": "WELCOME10", "kind": "percent"|"amount", "percentBp": 1000|null, "amounts": { "USD": 500 }, "minimums": { "USD": 5000 }, "scope": "all"|"chosen",
+             "productIds": [], "collectionIds": [], "startsOn": "2026-12-01"|null, "endsOn": null, "maxUses": 100|null, "oncePerCustomer": false, "active": true,
+             "state": "on"|"scheduled"|"ended"|"used_up"|"off", "uses": 3, "held": 1, "takenOff": [{ "currency", "orders", "amountMinor" }], "createdAt" }
+```
+Days are in the store's time zone. `state`, `uses`, `held` (in checkouts that are open now) and `takenOff` (paid orders) are read only. Raw order rows have `discount_minor` and `discount_code`.
 
 ### Files of an order (digital products)
 `GET /orders/:id` has `files: { files: [{ id, name, sizeBytes, used, limit, expiresAt, state }], missing: [titles] }` when the order has a digital item, and
@@ -208,7 +221,7 @@ Informational: prices stay tax-inclusive and no Stripe Tax is used; this drives 
 -> `{ "emails": { "sendingConfigured": false, "templates": {...} }, "note": "Templates are stored; sending email is not implemented yet." }`
 ### `GET /api/admin/settings/status`
 `{ "stripe": { "secretKey": "set" | "missing", "mode": "test" | "live" | "unknown", "webhookSecret": "set" | "missing", "webhookUrl": "https://<domain>/api/stripe/webhook",
-   "events": ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "charge.dispute.created", "refund.failed"], "lastEvent": {...} | null },
+   "events": ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "charge.dispute.created", "refund.failed", "checkout.session.expired"], "lastEvent": {...} | null },
   "access": { "configured": true, "hostname": "admin.example.com", "devBypass": false },
   "media": { "bound": true, "baseUrl": null }, "environment": "production" | null }`. Secrets are never returned.
 

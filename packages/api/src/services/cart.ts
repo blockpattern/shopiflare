@@ -2,7 +2,8 @@ import { getBrandId } from "@shopiflare/shared";
 import { z } from "zod";
 import type { Env } from "../env.ts";
 import { MAX_QUANTITY_PER_LINE } from "./checkout.ts";
-import { MAX_CART_LINES, isValidVariantId } from "../stripe/cart-metadata.ts";
+import { type CodeProblem, priceCodes } from "./checkout-codes.ts";
+import { MAX_CART_LINES, MAX_CODES, isValidVariantId } from "../stripe/cart-metadata.ts";
 import { placeholders } from "./storefront-util.ts";
 
 // POST /api/cart/quote: turns a client cart ({variantId, quantity}[] + currency) into display data: titles, images, unit
@@ -26,6 +27,10 @@ const QuoteSchema = z.object({
     .min(1)
     .max(MAX_CART_LINES),
   currency: z.string().regex(/^[A-Z]{3}$/),
+  /** Discount codes to price. The checkout checks them again. */
+  codes: z.array(z.string().trim().min(1).max(64)).max(MAX_CODES + 1).optional(),
+  /** This browser's own open checkout, so that what it holds does not count against it. */
+  replaces: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
 });
 
 export type QuoteReason = "removed" | "sold_out" | "price";
@@ -55,6 +60,8 @@ export interface CartQuote {
   maxQuantityPerLine: number;
   /** Set when everything in the cart is a file: nothing is posted. Absent otherwise. */
   digitalOnly?: true;
+  /** Only when the request had codes: what they take off, what is wrong with the others, and what is left to pay. */
+  codes?: { applied: { kind: string; code: string; label: string; amountMinor: number }[]; problems: CodeProblem[]; discountMinor: number; totalMinor: number };
 }
 
 interface Row {
@@ -127,5 +134,10 @@ export async function quoteCart(env: Env, rawInput: unknown): Promise<CartQuote>
   });
 
   const digitalOnly = ids.every((id) => byId.get(id)?.requires_shipping === 0);
-  return { currency, currencySymbol: cur.symbol, lines, subtotalMinor: subtotal, allAvailable: lines.every((l) => l.available), maxQuantityPerLine: MAX_QUANTITY_PER_LINE, ...(digitalOnly ? { digitalOnly } : {}) };
+  const typed = parsed.data.codes ?? [];
+  const priced = typed.length > 0 ? await priceCodes(env, { codes: typed, currency, lines: lines.filter((l) => l.available).map((l) => ({ variantId: l.variantId, totalMinor: l.lineTotalMinor! })), nowMs: Date.now(), checkoutId: parsed.data.replaces ?? null }) : null;
+  return {
+    currency, currencySymbol: cur.symbol, lines, subtotalMinor: subtotal, allAvailable: lines.every((l) => l.available), maxQuantityPerLine: MAX_QUANTITY_PER_LINE, ...(digitalOnly ? { digitalOnly } : {}),
+    ...(priced ? { codes: { ...priced, applied: priced.applied.map(({ id: _, ...a }) => a) } } : {}),
+  };
 }

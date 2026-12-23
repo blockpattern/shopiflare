@@ -15,7 +15,7 @@ describe("matching", () => {
     ["stripe", "Stripe"], ["webhook", "Stripe"], ["exchange rate", "Currencies and exchange rates"], ["invite", "Staff"], ["add product", "Add product"], ["export orders", "Export orders"],
     ["home page", "Design"], ["returns", "Policies"], ["accent colour", "Theme colours and options"], ["abn", "ABN"], ["timezone", "Time zone"], ["margin", "Margin report"],
     // the old names
-    ["orders", "All orders"], ["products", "All products"], ["category", "Categories"], ["shipping", "Fulfilment"], ["settings", "Settings"], ["country", "Markets and currencies"], ["marketing", "Marketing"],
+    ["orders", "All orders"], ["products", "All products"], ["category", "Categories"], ["shipping", "Fulfilment"], ["settings", "Settings"], ["country", "Markets and currencies"], ["marketing", "Marketing"], ["coupon", "Discounts"], ["promo code", "Discounts"], ["voucher", "Discounts"],
     ["online store", "Online store"], ["inventory", "All products"], ["shipping rates", "Policies"], ["privacy", "Policies"], ["domain", "Store details"], ["help", "Setup guide"], ["customers", "All customers"],
     ["dsers tracking", "Import tracking"], ["inbox", "Messages"], ["media", "Images and videos"], ["audit log", "Activity log"], ["dashboard", "Home"], ["api and webhooks", "Checkout and payments"], ["newsletter", "Email sign-ups"],
   ])("%s finds %s first", (q, want) => expect(top(q)).toBe(want));

@@ -2,6 +2,7 @@ import { getBrandId } from "@shopiflare/shared";
 import type { Env } from "../env.ts";
 import { type DecodedCart, decodeCartMetadata } from "../stripe/cart-metadata.ts";
 import type { StripeEvent } from "../stripe/webhook.ts";
+import { codesPlan } from "./checkout-codes.ts";
 import { queueEmailStatement } from "./email.ts";
 import { deliveredStatement, orderFilesPlan } from "./order-files.ts";
 import { earlyEvents } from "./refunds.ts";
@@ -144,7 +145,8 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
 
   // Delayed payment methods complete the session as `unpaid`; the money arrives with a later
   // `checkout.session.async_payment_succeeded` event, which comes back through this same function.
-  if (session.payment_status === "unpaid") return [];
+  // A free session (a code that covers everything) has nothing left to pay, whatever its status is called.
+  if (session.payment_status === "unpaid" && !(event.type === "checkout.session.completed" && session.amount_total === 0)) return [];
 
   const brandId = getBrandId(env);
 
@@ -211,6 +213,8 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
   const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : null;
   const before = await earlyEvents(env, { id: orderId, paymentIntent, currency, totalMinor: total ?? 0 });
   reasons.push(...before.reasons);
+  const codes = await codesPlan(env, { id: orderId, metadata: session.metadata, currency, subtotalMinor: subtotal, totalMinor: total, email });
+  reasons.push(...codes.reasons);
   const needsReview = reasons.length > 0 ? 1 : 0;
   const note = needsReview ? `Needs review: ${reasons.join("; ")}` : null;
 
@@ -275,7 +279,7 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
     ),
   );
 
-  statements.push(...before.statements, ...files.statements);
+  statements.push(...before.statements, ...codes.statements, ...files.statements);
   // Add-ons that wait for a delivery hear about it here. Not while a file is missing: then nothing has arrived yet.
   if (digitalOnly && files.missing.length === 0) statements.push(deliveredStatement(env, orderId, "system"));
 

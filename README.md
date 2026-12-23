@@ -99,7 +99,7 @@ You can write your own as well: an add-on is a small package that plugs into the
 
 ## What it does not do yet
 
-- **Discount codes, gift cards and customer accounts.** Customers check out as guests and track an order with its number and email.
+- **Gift cards and customer accounts.** Customers check out as guests and track an order with its number and email.
 - **Stock counts.** A product is in stock or sold out.
 - **Restoring a backup from the admin.** You can export everything, and Cloudflare can take the database back in time.
 - **Several shops in one install.** One install is one store.

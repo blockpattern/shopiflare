@@ -21,6 +21,8 @@ interface OrderRow {
   currency: string;
   subtotal_minor: number;
   total_minor: number;
+  discount_minor: number;
+  discount_code: string | null;
   customer_email: string;
   customer_name: string;
   ship_city: string;
@@ -52,7 +54,7 @@ interface EventRow {
 }
 
 const ORDER_COLUMNS =
-  "o.id, o.number, o.public_token, o.created_at, o.currency, o.subtotal_minor, o.total_minor, o.customer_email, o.customer_name, o.ship_city, o.ship_country, o.fulfillment_status, o.payment_status, o.requires_shipping, o.tracking_number, o.tracking_carrier, o.shipped_at";
+  "o.id, o.number, o.public_token, o.created_at, o.currency, o.subtotal_minor, o.total_minor, o.discount_minor, o.discount_code, o.customer_email, o.customer_name, o.ship_city, o.ship_country, o.fulfillment_status, o.payment_status, o.requires_shipping, o.tracking_number, o.tracking_carrier, o.shipped_at";
 
 type Where = { sql: string; value: string };
 
@@ -139,6 +141,7 @@ function toPublicView(base: StoreBase, o: OrderRow, items: ItemRow[], events: Ev
   const createdAt = toIso(o.created_at);
   const tracking = o.tracking_number ? { number: o.tracking_number, carrier: o.tracking_carrier, url: carrierTrackingUrl(o.tracking_carrier, o.tracking_number) } : null;
   const status = (["unfulfilled", "exported", "ordered", "shipped", "delivered", "cancelled"] as const).find((s) => s === o.fulfillment_status) ?? "unfulfilled";
+  const adjustments = orderAdjustments(o);
   const first = o.customer_name.trim().split(/\s+/)[0] ?? "";
   return {
     number: o.number,
@@ -166,7 +169,13 @@ function toPublicView(base: StoreBase, o: OrderRow, items: ItemRow[], events: Ev
       cancelled: firstAt("cancelled"),
     }),
     tracking,
+    ...(adjustments.length > 0 ? { adjustments } : {}),
   };
+}
+
+/** What came off an order's subtotal, for its page and its email. */
+export function orderAdjustments(o: { discount_minor: number; discount_code: string | null }): NonNullable<OrderPublicView["adjustments"]> {
+  return o.discount_minor > 0 ? [{ label: `Discount${o.discount_code ? ` (${o.discount_code})` : ""}`, amountMinor: -o.discount_minor }] : [];
 }
 
 export async function getOrderByToken(env: Env, base: StoreBase, token: string): Promise<OrderPublicView | null> {

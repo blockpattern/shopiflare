@@ -2,8 +2,10 @@ import { getBrandId } from "@shopiflare/shared";
 import { z } from "zod";
 import { sessionIdForCheckout } from "../analytics/ingest.ts";
 import type { Env } from "../env.ts";
-import { type CartLine, MAX_CART_LINES, encodeCartMetadata, isValidVariantId } from "../stripe/cart-metadata.ts";
+import { type CartLine, MAX_CART_LINES, MAX_CODES, encodeCartMetadata, isValidVariantId } from "../stripe/cart-metadata.ts";
+import { startCodes } from "./checkout-codes.ts";
 import { loadMaxQtyPerLine } from "./settings.ts";
+import { RULES, clientAddress, hitRateLimit } from "./storefront-ratelimit.ts";
 
 // Creates a Stripe Checkout Session for a cart, shown inside /checkout as Stripe's embedded form (ui_mode `form`). Prices are read from `variant_prices` in the requested
 // currency and sent to Stripe as inline `price_data`; the browser never supplies a price.
@@ -37,13 +39,20 @@ export type CheckoutErrorCode =
   | "price_missing"
   | "store_unavailable"
   | "checkout_not_configured"
-  | "stripe_error";
+  | "stripe_error"
+  /** A code does not work any more; `extra` says which and why. */
+  | "code_problem"
+  /** The earlier checkout this one replaces was paid; `extra.sessionId` is that one. */
+  | "already_paid"
+  | "rate_limited";
 
 export class CheckoutError extends Error {
   constructor(
     readonly code: CheckoutErrorCode,
     readonly status: number,
     message: string,
+    /** Safe to send to the shopper. */
+    readonly extra: Record<string, string> = {},
   ) {
     super(message);
   }
@@ -60,6 +69,10 @@ const InputSchema = z.object({
     .min(1)
     .max(MAX_CART_LINES),
   currency: z.string().regex(/^[A-Z]{3}$/),
+  /** Discount codes, as the shopper typed them. */
+  codes: z.array(z.string().trim().min(1).max(64)).max(MAX_CODES).optional(),
+  /** The `checkoutId` this browser got last time: that checkout is closed and what it held is free again. */
+  replaces: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
 });
 
 export interface CheckoutDeps {
@@ -67,12 +80,16 @@ export interface CheckoutDeps {
   nowSeconds?: number;
   /** The shopper's request. When given, the live analytics visit is attached to the Checkout Session so the order can be attributed. */
   request?: Request;
+  /** The signed-in customer's address, when there is one: "once per customer" is then checked before the payment. */
+  customerEmail?: string | null;
 }
 
 export interface CheckoutResult {
   /** Goes to the browser, which hands it to Stripe.js to show the form. Not a secret from the shopper, but never log it. */
   clientSecret: string;
   sessionId: string;
+  /** Only when a code was used: the browser sends it back as `replaces` if it starts over. */
+  checkoutId?: string;
 }
 
 interface VariantRow {
@@ -96,6 +113,7 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   const parsed = InputSchema.safeParse(rawInput);
   if (!parsed.success) throw new CheckoutError("invalid_cart", 400, "invalid cart");
   const { currency } = parsed.data;
+  if (parsed.data.codes?.length && deps.request && !(await hitRateLimit(env, RULES.codes, clientAddress(deps.request))).allowed) throw new CheckoutError("rate_limited", 429, "too many tries");
 
   // Merge duplicate lines so one variant appears once, then re-apply the per-line cap.
   const quantities = new Map<string, number>();
@@ -186,6 +204,12 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
     if (analyticsSessionId) body.set("metadata[an_sid]", analyticsSessionId);
   }
 
+  const codes = await startCodes(env, {
+    codes: parsed.data.codes ?? [], currency, lines: lines.map((l) => ({ variantId: l.variantId, totalMinor: l.unitMinor * l.quantity })), nowMs: now * 1000, expiresAt: now + SESSION_LIFETIME_SECONDS,
+    replaces: parsed.data.replaces ?? null, checkoutId: parsed.data.replaces ?? null, customerEmail: deps.customerEmail ?? null, ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+  });
+  codes?.addTo(body);
+
   const doFetch = deps.fetchImpl ?? fetch;
   let response: Response;
   try {
@@ -200,6 +224,7 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
     });
   } catch (err) {
     console.error("checkout: could not reach Stripe", err);
+    await codes?.release(); // if a session was made, nobody was given its form
     throw new CheckoutError("stripe_error", 502, "payment provider unreachable");
   }
 
@@ -207,9 +232,11 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   if (!response.ok || !payload || typeof payload.id !== "string" || typeof payload.client_secret !== "string") {
     // Log Stripe's message for us; never hand it to the shopper.
     console.error("checkout: Stripe rejected the session", response.status, payload?.error?.message);
+    await codes?.release();
     throw new CheckoutError("stripe_error", 502, "payment provider error");
   }
-  return { clientSecret: payload.client_secret, sessionId: payload.id };
+  await codes?.attach(payload.id);
+  return { clientSecret: payload.client_secret, sessionId: payload.id, ...(codes ? { checkoutId: codes.checkoutId } : {}) };
 }
 
 function parseCountries(json: string): string[] {

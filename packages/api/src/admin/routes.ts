@@ -14,6 +14,7 @@ import { catalogRoutes } from "./routes/catalog.ts";
 import { dsersOrderRoutes } from "./routes/dsers-orders.ts";
 import { dsersProductRoutes } from "./routes/dsers-products.ts";
 import { merchantRoutes } from "./routes/merchant.ts";
+import { moneyRoutes } from "./routes/money.ts";
 import { onboardingRoutes } from "./routes/onboarding.ts";
 import { opsRoutes } from "./routes/ops.ts";
 import { orderRoutes } from "./routes/orders.ts";
@@ -42,7 +43,7 @@ const addonList = (addons: readonly Addon[]): AdminRoute => ({ method: "GET", pa
   return { installed: addons.map(({ id, name, version, description, page, endpoint }) => ({ id, name, version, description, page: page === true, endpoint: endpoint?.path ?? null, ...(problems[id] ? { problem: problems[id] } : {}) })) };
 } });
 
-const BASE: AdminRoute[] = [meRoute, ...orderRoutes, ...catalogRoutes, ...opsRoutes, ...analyticsRoutes, ...dsersProductRoutes, ...dsersOrderRoutes, ...merchantRoutes, ...themeRoutes, ...previewRoutes, ...onboardingRoutes];
+const BASE: AdminRoute[] = [meRoute, ...orderRoutes, ...catalogRoutes, ...opsRoutes, ...analyticsRoutes, ...dsersProductRoutes, ...dsersOrderRoutes, ...merchantRoutes, ...themeRoutes, ...previewRoutes, ...onboardingRoutes, ...moneyRoutes];
 /** Compiled once per set of add-ons (a Worker has one). */
 const compiledFor = new WeakMap<readonly Addon[], ReturnType<typeof compileRoutes>>();
 const NO_ADDONS: readonly Addon[] = [];

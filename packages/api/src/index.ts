@@ -15,6 +15,7 @@ import { handlePublic } from "./public/routes.ts";
 import { handleSite, storePage } from "./storefront/routes.ts";
 import { type ThemeOptions, createThemeRegistry } from "./storefront/themes.ts";
 import { CheckoutError, createCheckoutSession } from "./services/checkout.ts";
+import { settleOverdue } from "./services/checkout-codes.ts";
 import { flushOutbox } from "./services/email.ts";
 import { runSync } from "./services/merchant.ts";
 import { handleStripeWebhook } from "./stripe/webhook.ts";
@@ -112,10 +113,10 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
         return json({ error: "invalid_cart" }, 400);
       }
       try {
-        const { clientSecret } = await createCheckoutSession(env, input, { request });
-        return json({ clientSecret });
+        const { clientSecret, checkoutId } = await createCheckoutSession(env, input, { request });
+        return json({ clientSecret, ...(checkoutId ? { checkoutId } : {}) });
       } catch (err) {
-        if (err instanceof CheckoutError) return json({ error: err.code }, err.status);
+        if (err instanceof CheckoutError) return json({ error: err.code, ...err.extra }, err.status);
         console.error("checkout failed", err);
         return json({ error: "internal_error" }, 500);
       }
@@ -137,6 +138,8 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
     const late = new Date(controller?.scheduledTime ?? Date.now()).getUTCMinutes() >= 30;
     if (!split || !late) {
       // At most 5 emails, about 30 of the run's 50 queries; the sync needs few, because it writes in groups. One when the add-ons share this run.
+      // Codes held by checkouts that ended without our hearing of it. One query when there are none.
+      ctx.waitUntil(settleOverdue(env, { limit: 3 }).then(() => undefined, (err) => console.error("checkout codes: tidying up failed", err)));
       ctx.waitUntil(flushOutbox(env, addons.length && !split ? { limit: 1 } : {}));
       ctx.waitUntil(
         runSync(env, { trigger: "cron" }).then(

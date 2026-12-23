@@ -24,7 +24,7 @@ export function checkoutMain(ctx: SiteContext, d: CheckoutPageData): string {
 <div class="flow__grid" data-sf-checkout data-sf-pk="${esc(key)}" data-sf-support="${esc(ctx.store.supportEmail)}">
 <section class="flow__order" aria-labelledby="ck-order"><h2 id="ck-order" class="flow__h2">Your order</h2>
 <div data-sf-checkout-lines aria-busy="true"><p class="muted">Checking your cart.</p></div>
-<div class="flow__totals" data-sf-checkout-totals hidden><div class="row"><span>Subtotal</span><strong data-sf-checkout-subtotal></strong></div>${ctx.policy.shipping ? `<p class="small muted"${posted}>${esc(ctx.policy.shipping)}</p>` : ""}</div>
+<div class="flow__totals" data-sf-checkout-totals hidden><div class="row"><span>Subtotal</span><strong data-sf-checkout-subtotal></strong></div>${ctx.policy.shipping ? `<p class="small muted"${posted}>${esc(ctx.policy.shipping)}</p>` : ""}</div>${d.codes ? `\n<div data-sf-checkout-codes></div>` : ""}
 <p class="sf-sr-only" data-sf-checkout-status role="status"></p>${d.addonHtml ?? ""}
 ${policyFacts(ctx, posted)}</section>
 <section class="flow__pay" aria-labelledby="ck-pay"><h2 id="ck-pay" class="flow__h2">Payment</h2>
@@ -56,7 +56,7 @@ function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const tracking = tr && (tr.number || tr.url) ? `<h3 class="sub">Tracking</h3><p>${tr.carrier ? `${esc(tr.carrier)}: ` : ""}${tr.url ? `<a href="${esc(href(tr.url))}" rel="noopener">${esc(tr.number || "Track the parcel")}</a>` : esc(tr.number ?? "")}</p>` : "";
   return `${filesView(o)}<dl class="plain-facts plain-facts--inline"><div><dt>Order</dt><dd>${esc(o.reference)}</dd></div><div><dt>Placed</dt><dd>${esc(o.createdAt.slice(0, 10))}</dd></div>${o.digitalOnly ? "" : `<div><dt>Delivering to</dt><dd>${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}</dd></div>`}</dl>
 <ul class="ord">${items}</ul>
-<div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div><div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}`;
+<div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div>${(o.adjustments ?? []).map((a) => `<div class="row"><span>${esc(a.label)}</span><span>${m(a.amountMinor)}</span></div>`).join("")}<div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}`;
 }
 
 export function confirmationMain(ctx: SiteContext, d: ConfirmationData): string {

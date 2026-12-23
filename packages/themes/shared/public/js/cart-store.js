@@ -10,8 +10,8 @@ const CUR_RE = /^[A-Z]{3}$/;
 // ---------------------------------------------------------------------------------------------------------------------
 // Wire shapes (the only place that knows them). Quote shape: packages/api/src/services/cart.ts, checkout: services/checkout.ts.
 
-/** Body for POST /api/cart/quote and POST /api/checkout. */
-export const requestBody = (cart) => ({ currency: cart.currency, items: cart.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })) });
+/** Body for POST /api/cart/quote and POST /api/checkout. `extra`: codes, and the checkout to replace (js/codes.js). */
+export const requestBody = (cart, extra) => ({ currency: cart.currency, items: cart.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })), ...extra });
 
 const int = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
 const str = (v) => (typeof v === "string" ? v : "");
@@ -49,7 +49,19 @@ export function normalizeQuote(json) {
     byId,
     subtotalMinor: int(json.subtotalMinor),
     digitalOnly: json.digitalOnly === true,
+    codes: normalizeCodes(json.codes),
     maxQty: Number.isSafeInteger(json.maxQuantityPerLine) && json.maxQuantityPerLine >= 1 ? json.maxQuantityPerLine : LIMITS.maxQty,
+  };
+}
+
+/** {applied: [{code, label, amountMinor}], problems: [{code, message}], totalMinor, note}, or null when no code was asked about. */
+function normalizeCodes(c) {
+  if (!c || typeof c !== "object" || !Array.isArray(c.applied) || !Array.isArray(c.problems) || int(c.totalMinor) === null) return null;
+  return {
+    applied: c.applied.filter((a) => a && str(a.code) && int(a.amountMinor) !== null).map((a) => ({ code: a.code, label: str(a.label) || a.code, amountMinor: a.amountMinor })),
+    problems: c.problems.filter((p) => p && str(p.message)).map((p) => ({ code: str(p.code), message: p.message })),
+    totalMinor: c.totalMinor,
+    note: str(c.note),
   };
 }
 
@@ -179,10 +191,10 @@ export function reasonText(reason, currency) {
 // Network (fetch is injected). Neither function throws.
 
 /** -> {ok:true, quote} | {ok:false, error}. */
-export async function fetchQuote(fetchFn, cart, signal) {
+export async function fetchQuote(fetchFn, cart, signal, extra) {
   if (cart.lines.length === 0) return { ok: false, error: "empty" };
   try {
-    const res = await fetchFn(API.quote, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(requestBody(cart)), signal });
+    const res = await fetchFn(API.quote, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(requestBody(cart, extra)), signal });
     if (!res.ok) return { ok: false, error: `http_${res.status}` };
     const quote = normalizeQuote(await res.json());
     return quote ? { ok: true, quote } : { ok: false, error: "bad_response" };
@@ -201,18 +213,19 @@ export function checkoutErrorMessage(code, currency = "", support = "") {
     case "store_unavailable": return "The store is not taking orders at the moment. Please try again later.";
     case "checkout_not_configured": return TEXT.ckNotConfigured(support);
     case "stripe_error": return "We could not reach our payment provider, and you have not been charged. Please try again in a moment.";
+    case "rate_limited": return "There were too many tries from your connection. Wait a few minutes, then try again.";
     case "network": return TEXT.network;
     default: return "Something went wrong on our side and you have not been charged. Please try again in a moment.";
   }
 }
 
-/** POST /api/checkout -> {ok:true, clientSecret} | {ok:false, code}. The secret goes straight to Stripe.js. */
-export async function createCheckout(fetchFn, cart) {
+/** POST /api/checkout -> {ok:true, clientSecret, checkoutId?} | {ok:false, code, message?, badCode?, sessionId?}. The secret goes straight to Stripe.js. */
+export async function createCheckout(fetchFn, cart, extra) {
   try {
-    const res = await fetchFn(API.checkout, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(requestBody(cart)) });
+    const res = await fetchFn(API.checkout, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(requestBody(cart, extra)) });
     const body = await res.json().catch(() => null);
-    if (res.ok && body && typeof body.clientSecret === "string" && /^\S{10,1000}$/.test(body.clientSecret)) return { ok: true, clientSecret: body.clientSecret };
-    return { ok: false, code: body && typeof body.error === "string" ? body.error : "internal_error" };
+    if (res.ok && body && typeof body.clientSecret === "string" && /^\S{10,1000}$/.test(body.clientSecret)) return { ok: true, clientSecret: body.clientSecret, ...(str(body.checkoutId) ? { checkoutId: body.checkoutId } : {}) };
+    return { ok: false, code: body && typeof body.error === "string" ? body.error : "internal_error", ...(body && str(body.message) ? { message: body.message, badCode: str(body.code) } : {}), ...(body && str(body.sessionId) ? { sessionId: body.sessionId } : {}) };
   } catch {
     return { ok: false, code: "network" };
   }

@@ -24,6 +24,8 @@ export const RULES = {
   signup: { bucket: "signup", limit: 5, windowSeconds: 600 },
   // Generous: a download manager asks for a file in many parts.
   download: { bucket: "download", limit: 120, windowSeconds: 600 },
+  // Asking for the price with a code, and starting a checkout with one. Room for somebody who reloads; far too few to guess a code.
+  codes: { bucket: "codes", limit: 40, windowSeconds: 600 },
   track: { bucket: "track", limit: 10, windowSeconds: 600 },
 } as const satisfies Record<string, RateRule>;
 

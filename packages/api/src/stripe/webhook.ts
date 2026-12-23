@@ -1,5 +1,6 @@
 import type { Env } from "../env.ts";
 import { STRIPE_SIGNATURE_HEADER, verifyStripeSignature } from "./signature.ts";
+import { expiredStatements } from "../services/checkout-codes.ts";
 import { flushOutbox } from "../services/email.ts";
 import { handleCheckoutPaid } from "../services/orders.ts";
 import { handleChargeRefunded, handleDisputeCreated, handleRefundFailed } from "../services/refunds.ts";
@@ -36,6 +37,8 @@ export const DEFAULT_HANDLERS: WebhookHandlers = {
   "charge.refunded": handleChargeRefunded,
   "charge.dispute.created": handleDisputeCreated,
   "refund.failed": handleRefundFailed,
+  // Optional: without it, the hourly cron asks Stripe how a checkout with a code ended. Name checked 2026-12-24 (see services/stripe-sessions.ts).
+  "checkout.session.expired": async (event, env) => (typeof event.data.object["id"] === "string" ? expiredStatements(env, event.data.object["id"]) : []),
 };
 
 const PROVIDER = "stripe";
