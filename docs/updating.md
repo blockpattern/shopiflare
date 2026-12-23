@@ -85,7 +85,6 @@ Do not mix the two ways without care. If you run `pnpm go-live` from an old copy
 
 There are three kinds. They cover different accidents.
 
-<!-- CHECK: restore a backup -->
 **1. From the admin.** Under **Settings > Backups**, make a backup with one click. To go back, choose which parts to bring back. You see what will change
 first, and can undo it afterwards. Use this when an import or an edit went wrong.
 

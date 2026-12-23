@@ -102,9 +102,9 @@ Checkout says "Checkout is not available yet" until you connect Stripe. That is 
 - Pictures (WebP, JPEG, PNG or AVIF, up to 5 MB) and MP4 video (up to 50 MB).
 - Categories, a layout of its own for any product page, and drafts you can preview before anybody sees them.
 - Supplier and cost for each variant, price rules, and a warning when a margin is below the floor you set.
-<!-- CHECK: stock counts -->
-- **Stock counts** for each variant. They are off until you turn them on. With them off, a variant is in stock or sold out. With them on, a sale lowers the
-  number, and a list shows what is running low.
+- **Stock counts** for each variant, when you want them. Type a number and a sale takes it down; at zero the variant sells out. One page lists everything you
+  count, what is low and what is sold out, and you can edit the numbers there. Variants without a number are in stock or sold out, as you set them.
+  Nothing is held while somebody pays, so the last one can be sold twice: the second order then waits for you, and you get an email.
 
 ### Downloads
 
@@ -125,16 +125,15 @@ Checkout says "Checkout is not available yet" until you connect Stripe. That is 
 
 - Every buyer with their orders and what they spent, and the messages from your contact form.
 - Shoppers can check out as guests, and find an order with its number and their email address.
-<!-- CHECK: customer accounts -->
 - **Customer accounts**, off until you turn them on. A customer signs in with a code sent by email, so there is no password to forget or leak. They see
-  their orders in one place. This needs [email](docs/getting-online.md#8-turn-on-emails) to be set up.
+  their orders in one place, also the ones from before the account. Buying without an account always works. This needs [email](docs/getting-online.md#8-turn-on-emails) to be set up.
 
 ### Marketing
 
-<!-- CHECK: discount codes and gift cards -->
-- **Discount codes** that a shopper types at checkout.
-<!-- CHECK: discount codes and gift cards -->
-- **Gift cards** that you issue and a shopper spends at checkout. The server works out every total.
+- **Discount codes.** A percentage or an amount in each currency, with dates, a minimum spend, a limit, once per customer, and for the whole order or chosen
+  products. You see how often each was used and what it took off.
+- **Gift cards.** Sell them as a product, or make them yourself and send them by email. The balance stays on the card, and cards do not run out by date.
+  Shoppers can pay with up to three, next to one discount code.
 - **Google Shopping.** Products go to Google Merchant Center once an hour, and Google's approvals and problems come back into the admin.
   Not tried with a real Merchant Center account in our own tests yet. See [docs/merchant-center.md](docs/merchant-center.md).
 - An email sign-up list you can export.
@@ -158,8 +157,8 @@ Checkout says "Checkout is not available yet" until you connect Stripe. That is 
 - Search (Ctrl+K or Cmd+K) finds any page or setting, and orders, products and customers.
 - A setup guide for new owners that marks a step done from what is really in your store.
 - Staff and owner roles. Refunds, staff and backups are for owners only. An activity log says who changed what.
-<!-- CHECK: restore a backup -->
-- **Backups.** Make one with a click. To go back, choose what to bring back, and undo it if it was the wrong choice.
+- **Backups.** Make one with a click, or every week. To go back, choose products, design, settings or orders, and see what will change first. The store stays
+  open, orders made since are kept, and you can undo it. Pictures and files for sale are not in a backup.
 
 ![The admin on a phone: home, the list of orders, and one order](docs/images/admin-phone.png)
 
