@@ -6,7 +6,7 @@ import type { Actor } from "../../services/products-common.ts";
 import type { AdminRequest, AdminRoute } from "../router.ts";
 
 // DSers hand-off routes (products). Thin: build the actor from the Access identity, pass the data to a service in packages/api/src/dsers,
-// return the result. Contract: packages/api/src/dsers/types.ts and docs/dsers-plan.md. Open to staff and owners; every non-GET has the xhr guard (router).
+// return the result. Contract: packages/api/src/dsers/types.ts and docs/notes/dsers-plan.md. Open to staff and owners; every non-GET has the xhr guard (router).
 // GET /batches and GET /batches/:id/file live in dsers-orders.ts (they call listProductBatches / productBatchFile from dsers/products.ts).
 
 const actorOf = (r: AdminRequest): Actor => ({ email: r.user.email, isOwner: r.user.role === "owner" });

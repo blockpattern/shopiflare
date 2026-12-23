@@ -73,7 +73,7 @@ const ListQuery = z.object({
   collection: z.string().min(1).max(120).optional(),
   q: z.string().trim().min(2).max(80).optional(),
   attention: z.boolean().default(false),
-  /** `attention`: products with a variant that is not finished in DSers (docs/dsers-surfacing-plan.md). */
+  /** `attention`: products with a variant that is not finished in DSers (docs/notes/dsers-surfacing-plan.md). */
   dsers: z.enum(["attention"]).optional(),
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   limit: z.number().int().min(1).max(50).default(25),

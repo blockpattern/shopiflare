@@ -1,26 +1,40 @@
 # Shopiflare docs
 
+New here? Start with the [README](../README.md).
+
+## Run a store
+
 | Read | For |
 |---|---|
-| [themes.md](themes.md) | How the design of a store works, and writing a theme |
-| [custom-code.md](../packages/api/admin/public/guides/custom-code.md) | The prompt for having a design coded by a coding assistant |
-| [addons.md](addons.md) | Installing and writing add-ons |
-| [onboarding.md](onboarding.md) | The setup guide a new owner sees |
-| [admin-information-architecture.md](admin-information-architecture.md), [admin-ui-patterns.md](admin-ui-patterns.md) | Where things are in the admin, and how its screens are built |
-| [api-admin-catalogue.md](api-admin-catalogue.md), [api-admin-operations.md](api-admin-operations.md), [api-admin-analytics.md](api-admin-analytics.md) | The admin's API |
+| [getting-online.md](getting-online.md) | From your computer to a shop that takes money, step by step |
+| [troubleshooting.md](troubleshooting.md) | What you see, why, and how to fix it |
+| [updating.md](updating.md) | Changing files, a newer version, publishing from GitHub, backups, moving |
+| [configuration.md](configuration.md) | Every secret, variable and binding |
+| [email.md](email.md) | Which emails are sent, and what happens at the daily limit |
 | [accounts.md](accounts.md) | Customer accounts: turning them on, privacy text, how they are protected |
-
 | [backups.md](backups.md) | Backups, restoring one, and taking the database back in time |
-| [email.md](email.md), [merchant-center.md](merchant-center.md) | Emails, and Google Shopping |
-| [admin-test-report.md](admin-test-report.md) | What was tested in a browser, and what was not |
+| [merchant-center.md](merchant-center.md) | Google Shopping |
 
-The other files are notes on why a part works the way it does ([analytics-plan.md](analytics-plan.md), [dsers-plan.md](dsers-plan.md),
-[dsers-surfacing-plan.md](dsers-surfacing-plan.md)) and what is still to be checked against a vendor or a real run ([verify.md](verify.md)).
+## Change how it looks or what it does
 
-## First admin user (run once, after the D1 database exists)
-Admin access needs two things: a Cloudflare Access policy that lets you in, and a row in `staff`. The Worker refuses
-anyone who is not in `staff`, even with a valid Access login. Replace the email with yours:
+| Read | For |
+|---|---|
+| [custom-code.md](../packages/api/admin/public/guides/custom-code.md) | The prompt for having a design coded by an AI assistant |
+| [themes.md](themes.md) | Writing a theme: the full contract and its checks |
+| [addons.md](addons.md) | Installing and writing add-ons |
 
-```
-npx wrangler d1 execute DB --remote --command "INSERT INTO staff (brand_id, email, role) VALUES (1, 'you@example.com', 'owner')"
-```
+## Work on the engine
+
+| Read | For |
+|---|---|
+| [admin-information-architecture.md](admin-information-architecture.md) | Where things live in the admin, and adding a screen |
+| [admin-ui-patterns.md](admin-ui-patterns.md) | How the admin's screens are built |
+| [onboarding.md](onboarding.md) | How the setup guide knows what is done |
+| [api-admin-catalogue.md](api-admin-catalogue.md), [api-admin-operations.md](api-admin-operations.md), [api-admin-analytics.md](api-admin-analytics.md) | The admin's API |
+| [verify.md](verify.md) | What has not been checked against a real service yet |
+
+## Notes from building it
+
+You do not need these to use Shopiflare. They say why a part works as it does, or what was tested on a day:
+[analytics-plan.md](notes/analytics-plan.md), [dsers-plan.md](notes/dsers-plan.md), [dsers-surfacing-plan.md](notes/dsers-surfacing-plan.md),
+[admin-test-report.md](notes/admin-test-report.md).

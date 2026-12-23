@@ -1,6 +1,6 @@
 import type { Channel } from "./types.ts";
 
-// Traffic-source classification (docs/analytics-plan.md section 2). Pure functions: no I/O, no clock.
+// Traffic-source classification (docs/notes/analytics-plan.md section 2). Pure functions: no I/O, no clock.
 //
 // Precedence, first match wins:
 //   1. paid        utm_medium cpc / ppc / paid*, or a gclid / fbclid click id

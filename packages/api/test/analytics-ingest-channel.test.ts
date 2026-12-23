@@ -4,7 +4,7 @@ import { classifyTraffic, cleanUtm, hostKind, referrerHostOf, type ClassifyInput
 const own = ["shop.example.test"];
 const c = (i: ClassifyInput) => classifyTraffic({ ownHosts: own, ...i });
 
-describe("channel rules (docs/analytics-plan.md section 2)", () => {
+describe("channel rules (docs/notes/analytics-plan.md section 2)", () => {
   it("no referrer and no tags is direct", () => {
     expect(c({})).toEqual({ channel: "direct", source: null, medium: null, campaign: null, referrerHost: null });
     expect(c({ referrer: "" }).channel).toBe("direct");

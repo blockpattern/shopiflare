@@ -250,7 +250,7 @@ export async function mountEmails(host, env) {
   host.append(problems,
     s.emails && s.emails.sendingConfigured
       ? notice([h("b", null, "Email sending is on. "), "The order confirmation is sent automatically when a payment completes, and you can resend it from an order. Contact form messages are also emailed to your support address (a fixed format, not a template). Use {{customer_name}}, {{order_reference}}, {{order_summary}}, {{order_total}}, {{order_url}}, {{downloads}} (the files, when the order has any), {{store_name}} and {{support_email}}. The shipping notice, refund notice and contact reply templates are stored but not sent yet."], "info")
-      : notice([h("b", null, "Email sending is not set up yet. "), "Nothing is sent to customers until RESEND_API_KEY and EMAIL_FROM are added to the Worker. Orders and contact messages are still recorded here."], "warn"),
+      : notice([h("b", null, "Email sending is not set up yet. "), "Nothing is sent to customers. In your store's folder run npx wrangler secret put RESEND_API_KEY, then pnpm go-live, which asks for the sender. Orders and contact messages are still recorded here."], "warn"),
     h("div", { class: "c-narrow" }, wrap));
   draw(); flow.init(out()); flow.touch();
 }
@@ -291,7 +291,7 @@ export async function mountStaff(host, env) {
         } }, icon("trash", 14)); } },
       ].filter(Boolean), list, { empty: emptyState("No staff") }),
       owner && h("div", { class: "fld" }, h("span", { class: "lb" }, "Add a person"), h("div", { class: "cta-row add-staff" }, addEmail, addRole, addBtn), errHost),
-      notice("This list controls what people can do inside the admin. They must also be allowed through Cloudflare Access to sign in at all. Owners can change settings, staff and refunds; staff can manage orders and content.", "info")));
+      notice("This list controls what people can do inside the admin. They must also be allowed through Cloudflare Access to sign in at all. For somebody without access to your Cloudflare account, turn on One-time PIN there. Owners can change settings, staff and refunds; staff can manage orders and content.", "info")));
   }
   host.append(h("div", { class: "c-narrow" }, box));
   await load();

@@ -373,7 +373,7 @@ export function normText(s) {
 }
 const compact = (s) => normText(s).replace(/ /g, "");
 
-// DSers does not document its tracking export (docs/dsers-plan.md), so these are the header spellings seen in similar exports. Order = priority.
+// DSers does not document its tracking export (docs/notes/dsers-plan.md), so these are the header spellings seen in similar exports. Order = priority.
 export const REF_CANDIDATES = ["order_number", "ordernumber", "order number", "order no", "store order number", "order id", "orderid", "order", "reference"];
 export const TRACKING_CANDIDATES = ["tracking number", "trackingnumber", "tracking no", "tracking", "tracking code", "waybill"];
 export const CARRIER_CANDIDATES = ["carrier", "shipping carrier", "logistics", "logistics company", "shipping company", "shipping method", "courier"];

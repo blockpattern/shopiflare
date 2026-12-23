@@ -3,10 +3,11 @@
 //   pnpm new-store --name "My Shop" --email me@shop.com     answers given (add --dir, --support, --theme, --yes, --no-start)
 // Nothing is sent anywhere and no account is needed. Putting it online comes later, with `pnpm go-live` in the new folder.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { packEngine } from "../packages/api/scripts/engine-files.mjs";
 import { EMAIL, THEMES, cleanAnswers, storeFiles } from "./new-store-files.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,10 +53,13 @@ if (dir === repo || dir.startsWith(join(repo, "packages"))) fail("Choose a folde
 say(`\n  Making ${dir}`);
 mkdirSync(join(dir, "vendor"), { recursive: true });
 say("  1 of 4  Packing the engine and the themes");
-if (!existsSync(join(repo, "node_modules"))) pnpm(["install"], repo);
-for (const p of ["shared", "api", "themes"]) pnpm(["pack", "--pack-destination", win ? `"${join(dir, "vendor")}"` : join(dir, "vendor")], join(repo, "packages", p));
+try { packEngine(repo, join(dir, "vendor")); } catch (e) { fail(`This step failed: packing the engine\n${e.message}`); }
+copyFileSync(join(repo, "CHANGELOG.md"), join(dir, "vendor/CHANGELOG.md")); // so an update can show only what is new
+const { packageManager } = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
+const commit = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: repo, encoding: "utf8" }).stdout?.trim();
+const engine = { version: JSON.parse(readFileSync(join(repo, "packages/api/package.json"), "utf8")).version, ...(commit && { commit }) };
 const wrangler = JSON.parse(readFileSync(join(repo, "demo/package.json"), "utf8")).devDependencies.wrangler;
-for (const [path, text] of Object.entries(storeFiles(answers, { vendor: readdirSync(join(dir, "vendor")), wrangler }))) {
+for (const [path, text] of Object.entries(storeFiles(answers, { vendor: readdirSync(join(dir, "vendor")), wrangler, packageManager, engine }))) {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
   writeFileSync(join(dir, path), text);
 }
@@ -75,6 +79,7 @@ say(`
 
   Start it again any time:   pnpm dev       (in ${dir})
   Put it online:             pnpm go-live   (in the same folder)
+  Get a newer Shopiflare:    pnpm update-store
 `);
 if (!flag("no-start")) {
   say("  Starting it now. Press Ctrl+C to stop.\n");

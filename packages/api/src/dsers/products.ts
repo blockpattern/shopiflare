@@ -8,7 +8,7 @@ import { normaliseSku } from "./matching.ts";
 import { MAX_FILE_ROWS, PRODUCT_HEADERS } from "./templates.ts";
 import type { BatchListItem, DsersCounts, DsersFilePayload, DsersSummary, DsersVariantRow, DsersVariantState, DsersVariantsResponse } from "./types.ts";
 
-// DSers hand-off, products half (docs/dsers-plan.md). A variant's "DSers source" is its primary source (lowest priority number) whose
+// DSers hand-off, products half (docs/notes/dsers-plan.md). A variant's "DSers source" is its primary source (lowest priority number) whose
 // supplier has kind 'dsers'. What was sent to DSers is stored on that source (migration 0014):
 //   dsers_product_id  the product_id value DSers holds, frozen at the first export (a later slug edit does not change it)
 //   dsers_sent_at     when it was last put in a file (or imported from one)

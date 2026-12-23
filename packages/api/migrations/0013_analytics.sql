@@ -1,5 +1,5 @@
 -- Analytics (additive only). First-party, cookieless: one row per visit ("session") plus daily roll-ups.
--- Design and limits: docs/analytics-plan.md. Every table carries brand_id (rule: always from getBrandId(env)).
+-- Design and limits: docs/notes/analytics-plan.md. Every table carries brand_id (rule: always from getBrandId(env)).
 
 ALTER TABLE brands ADD COLUMN timezone TEXT NOT NULL DEFAULT 'UTC';
 ALTER TABLE orders ADD COLUMN analytics_session_id TEXT;

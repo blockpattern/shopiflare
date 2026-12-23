@@ -3,7 +3,7 @@ import type { Env } from "../env.ts";
 import { addDays } from "../services/audit.ts";
 import { LIMITS } from "./types.ts";
 
-// Daily roll-ups of `an_sessions` (docs/analytics-plan.md section 5) and the retention sweep.
+// Daily roll-ups of `an_sessions` (docs/notes/analytics-plan.md section 5) and the retention sweep.
 //
 // ONE SOURCE OF TRUTH FOR THE MATHS. The SELECTs below (`sessionFactsSelect`, `visitorFactsSelect`, `pageFactsSelect`) are used twice:
 // here, wrapped in INSERT ... SELECT to fill the `an_daily_*` tables, and in query.ts, run live over the days that are not rolled up yet.

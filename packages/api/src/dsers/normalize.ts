@@ -1,4 +1,4 @@
-// Pure text normalisers for the DSers order file (docs/dsers-plan.md, decisions "Country", "Province", "Special characters").
+// Pure text normalisers for the DSers order file (docs/notes/dsers-plan.md, decisions "Country", "Province", "Special characters").
 // No I/O, no D1. Everything here is a guess about what DSers accepts, written from the DSers help pages ("no special characters")
 // and the template; the first real upload and DSers' error report settle every VERIFY below. Change the constants, not the flow.
 //

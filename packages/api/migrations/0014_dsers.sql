@@ -1,4 +1,4 @@
--- DSers hand-off (docs/dsers-plan.md). Additive only.
+-- DSers hand-off (docs/notes/dsers-plan.md). Additive only.
 -- Per supplier source (a variant's link to a supplier): what has been sent to DSers and whether the owner has finished mapping it there.
 ALTER TABLE variant_sources ADD COLUMN dsers_product_id TEXT;
 ALTER TABLE variant_sources ADD COLUMN dsers_sent_at TEXT;

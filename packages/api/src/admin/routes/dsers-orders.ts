@@ -6,7 +6,7 @@ import { applyTracking, previewTracking } from "../../dsers/tracking.ts";
 import type { AdminRoute } from "../router.ts";
 
 // DSers hand-off routes (orders and tracking). Thin: parse, call the service in packages/api/src/dsers, return. The contract is
-// packages/api/src/dsers/types.ts and docs/dsers-plan.md. Every non-GET needs the XHR guard (router) and is open to staff and owners.
+// packages/api/src/dsers/types.ts and docs/notes/dsers-plan.md. Every non-GET needs the XHR guard (router) and is open to staff and owners.
 
 const ids = (body: Record<string, unknown>): unknown => body["orderIds"];
 

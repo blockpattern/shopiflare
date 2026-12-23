@@ -45,7 +45,7 @@ export function normalizeWebhook(raw) {
   };
 }
 
-/** DSers to-do numbers (docs/dsers-surfacing-plan.md). `null` while the API does not send the block, so older payloads keep working. */
+/** DSers to-do numbers (docs/notes/dsers-surfacing-plan.md). `null` while the API does not send the block, so older payloads keep working. */
 export function normalizeDsers(raw) {
   if (!raw || typeof raw !== "object") return null;
   return { variantsToSend: num(raw.variantsToSend), ordersToSend: num(raw.ordersToSend), ordersAwaitingOrder: num(raw.ordersAwaitingOrder), productsNeedingAttention: num(raw.productsNeedingAttention), ...(raw.supplierName === undefined ? {} : { supplierName: raw.supplierName }) };

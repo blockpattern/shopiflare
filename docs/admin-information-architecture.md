@@ -50,4 +50,4 @@ that reads every order: the box offers "Search customers for..." instead. When p
 - `page-behaviour.test.ts` presses the real Save and Publish buttons and reads the database, and checks the unsaved-changes guard.
 - `shell-modes.test.ts` repeats the shell for a staff member in a store with one fixed theme.
 
-What was run in a real browser, and what was not: `docs/admin-test-report.md`.
+What was run in a real browser, and what was not: `docs/notes/admin-test-report.md`.

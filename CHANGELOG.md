@@ -30,6 +30,15 @@ install that already runs this code from `core/`: the schema and behaviour are i
 - **Migration 0029** adds two empty tables (`restore_jobs`, `restore_chunks`). Run it before deploying, as always.
 - Add-ons: `tables.restore` names the tables whose missing rows may be added back. Without it nothing of an add-on is restored.
 
+### Getting started (added before the first tagged release)
+- `pnpm new-store` works with pnpm 11 and newer. It stopped at "Installing", because those versions do not read the `pnpm` part of `package.json`. A new store now names its
+  pnpm version (`packageManager`), which a newer pnpm then uses by itself (tried with pnpm 12). A store made before this gets that line from the update below.
+- **`pnpm update-store`** brings a store to a newer Shopiflare on your computer, checks it, says what is new, and puts everything back if a step fails. A store made before
+  this runs, once, in its own folder: `git -C ../shopiflare pull && node ../shopiflare/packages/api/scripts/update-store.mjs ../shopiflare`. See `docs/updating.md`.
+- `pnpm go-live` builds the store's files first (with the store's own `build:assets` command), asks which account when a Cloudflare sign-in has several, offers `www`, and asks for
+  the sender of emails (`EMAIL_FROM`) once the Resend key is there. It names Cloudflare Access's menus as they are now, says which email address must be able to sign in, and
+  says that two free services ask for a way to pay.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.

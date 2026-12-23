@@ -59,7 +59,7 @@ Response:
 ```
 `attention=1` filters to products with `unconfirmed_claims`, `no_variants`, `missing_source` or `missing_price` (`below_margin_floor` is informational only).
 
-**`DsersCounts`** (`dsers` on every list item and on the editor payload; docs/dsers-surfacing-plan.md): over the product's variants,
+**`DsersCounts`** (`dsers` on every list item and on the editor payload; docs/notes/dsers-surfacing-plan.md): over the product's variants,
 `total` = all variants, `linked` = variants whose primary DSers source exists (a source whose supplier has kind `dsers`; a variant with only a
 non-DSers supplier, or no source, is unlinked), `unsent` / `changed` / `sent` / `mapped` = linked variants in that state, `incomplete` = linked variants
 whose supplier link or supplier SKU is blank (overlaps the states). Same SQL as the DSers screen (`packages/api/src/dsers/products.ts`), so the numbers agree.

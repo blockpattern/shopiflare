@@ -4,6 +4,9 @@ Sends active products to Google Merchant Center and reads Google's approval stat
 Settings > Google Shopping. Replaces the Content API for Shopping, which Google shut down on 18 August 2026
 (developers.google.com/shopping-content/guides/sunset, read 2026-12-15).
 
+**Not tested with a real Google account yet.** It was written from Google's documentation and is covered by tests with made-up answers. The open points are at the end of
+this page.
+
 ## What it does
 - One **offer** per variant per country. Countries come from the enabled currencies' `countries_json`, limited to `brands.allowed_countries`
   (we never advertise where we do not ship). Feed label = country code, language = the saved language.
@@ -21,7 +24,7 @@ First run: 20 D1 statements, 14 fetches. Idle hourly run: 7 D1 statements, 0 fet
 ## One-time setup
 1. Google Cloud: create/pick a project, enable the Merchant API, create a service account and a JSON key.
 2. Merchant Center > Settings > Access and services > Add person: the service account email, role Admin.
-3. `wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON` (paste the whole key file). Never commit it.
+3. `npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON` (paste the whole key file). Never commit it.
 4. Settings > Google Shopping: enter the Merchant Center ID, Save, Register with Google, then Create data source (Google refuses data source and product calls until the project is registered).
 5. Set shipping and returns in Merchant Center. Turn syncing on, Sync now.
 

@@ -244,12 +244,14 @@ function mountOnline(host) {
     h("h3", { class: "ph2" }, "What you need"),
     h("ul", { class: "ob-howto" },
       h("li", null, "A free Cloudflare account. ", extLink("https://dash.cloudflare.com/sign-up", "Make one")),
-      h("li", null, "A domain name, with its DNS on Cloudflare. ", extLink("https://developers.cloudflare.com/fundamentals/manage-domains/add-site/", "How to add yours"))),
+      h("li", null, "A domain name, with its DNS on Cloudflare. ", extLink("https://developers.cloudflare.com/fundamentals/manage-domains/add-site/", "How to add yours")),
+      h("li", null, "A card or PayPal. Cloudflare asks for one before it opens picture storage and the lock on your admin. It charges nothing while you stay within the free amounts.")),
     h("h3", { class: "ph2" }, "How to do it"),
     h("ol", { class: "ob-howto" },
       h("li", null, "Go to the terminal window your store runs in and press Ctrl+C."),
       h("li", null, "Run this in the same folder:", h("div", { class: "ob-cmd" }, h("code", { class: "cc" }, cmd), copyButton(cmd, `Copy command: ${cmd}`))),
-      h("li", null, "Answer its questions. It makes the database, takes your products, pages, pictures and settings with it, and locks the admin so only you get in."),
+      h("li", null, "Answer its questions. It makes the database, takes your products, pages, pictures and settings with it, and tells you how to lock the admin so only you get in."),
+      h("li", null, "Sign in to the admin with the email address you gave this store. Has your Cloudflare account another address? Add One-time PIN in Cloudflare first: Zero Trust, Integrations, Identity providers."),
       h("li", null, "Open your admin at its new address. This guide carries on there with payments.")),
     h("p", { class: "ob-note" }, "You can stop half-way and run it again: it carries on where it was. Looking at the Shopiflare demo? Make a store of your own first, with ", h("code", { class: "cc" }, "pnpm new-store"), "."));
   return null;
