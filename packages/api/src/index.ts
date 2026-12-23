@@ -15,6 +15,7 @@ import { handlePublic } from "./public/routes.ts";
 import { handleSite, storePage } from "./storefront/routes.ts";
 import { type ThemeOptions, createThemeRegistry } from "./storefront/themes.ts";
 import { CheckoutError, createCheckoutSession } from "./services/checkout.ts";
+import { clearOldAccountData } from "./services/accounts.ts";
 import { flushOutbox } from "./services/email.ts";
 import { runSync } from "./services/merchant.ts";
 import { handleStripeWebhook } from "./stripe/webhook.ts";
@@ -113,7 +114,8 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
       }
       try {
         const { clientSecret, contact } = await createCheckoutSession(env, input, { request });
-        return json({ clientSecret, ...(contact ? { contact } : {}) });
+        // With somebody's address in it, the answer is for them alone.
+        return contact ? new Response(JSON.stringify({ clientSecret, contact }), { headers: { ...JSON_HEADERS, "cache-control": "private, no-store" } }) : json({ clientSecret });
       } catch (err) {
         if (err instanceof CheckoutError) return json({ error: err.code }, err.status);
         console.error("checkout failed", err);
@@ -138,6 +140,7 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
     if (!split || !late) {
       // At most 5 emails, about 30 of the run's 50 queries; the sync needs few, because it writes in groups. One when the add-ons share this run.
       ctx.waitUntil(flushOutbox(env, addons.length && !split ? { limit: 1 } : {}));
+      ctx.waitUntil(clearOldAccountData(env));
       ctx.waitUntil(
         runSync(env, { trigger: "cron" }).then(
           () => undefined,

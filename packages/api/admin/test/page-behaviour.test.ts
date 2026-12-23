@@ -37,6 +37,11 @@ describe("saving from the page header", () => {
   });
   it("Customer accounts: the switch, then sign out and delete on the customer's page", async () => {
     await a.go("#/settings/accounts");
+    const daily = inputFor("Sign-in emails a day");
+    type(daily, "71");
+    expect(a.$(".fld-warn").textContent).toContain("order emails can run out");
+    type(daily, "20");
+    expect(a.$(".fld-warn").textContent).toBe("");
     a.$("[role=switch]").click();
     await save();
     expect(JSON.parse((a.db.raw.prepare("SELECT value_json AS v FROM content_blocks WHERE key = 'settings.accounts'").get() as any).v).enabled).toBe(false);

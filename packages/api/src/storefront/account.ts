@@ -5,6 +5,7 @@ import {
   type AccountDeps, type AccountOrder, type AskResult, type CustomerSession, CODE_TRIES, accountOrders, askForCode, changeEmail, clearCookie, deleteAccountStatements, isFresh, isLocalRequest,
   keepSession, pendingCode, readSession, saveDetails, signIn, signOut, tryCode,
 } from "../services/accounts.ts";
+import { flushOutbox } from "../services/email.ts";
 import type { StoreBase } from "../services/storefront-context.ts";
 import { countryName, toIso } from "../services/storefront-util.ts";
 import { referenceFor } from "../services/tracking.ts";
@@ -20,6 +21,7 @@ export interface AccountRequest {
   theme: Theme;
   ctx: SiteContext;
   base: StoreBase;
+  waitUntil: (p: Promise<unknown>) => void;
   deps?: AccountDeps;
 }
 
@@ -110,8 +112,9 @@ ${form("ask", input("email", "Email address", 'type="email" required maxlength="
 });
 
 const codeForm = (label: string): string => form("code", input("code", "Code", 'type="text" required maxlength="12" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" autofocus') + button(label));
+// The same words whether a new code went out or not, and true in both cases.
 const codeText = (email: string): string =>
-  `<p>We sent a code of 6 digits to <strong>${esc(email)}</strong>. It works for 10 minutes. Nothing yet? Look in your spam folder. You can ask for 4 codes an hour.</p>`;
+  `<p>Type the newest code we sent to <strong>${esc(email)}</strong>. It has 6 digits and works for 10 minutes. No new email? Look in your spam folder. If you asked a few times already, wait an hour before you ask again.</p>`;
 
 const codeView = (email: string, top = ""): View => ({ title: "Enter your code", state: "code", body: `${top}${codeText(email)}${codeForm("Sign in")}${form("cancel", button("Start again", true))}` });
 
@@ -145,7 +148,7 @@ async function accountView(r: AccountRequest, s: CustomerSession, o: { said?: st
   const chosen = a?.country ?? (countries.length === 1 ? countries[0]!.c : "");
   const details =
     input("name", "Name", 'type="text" maxlength="80" autocomplete="name"', s.name) +
-    `<h3>Delivery address</h3><p>Filled in for you at checkout, where you can still change it. Leave it empty if you do not want that.</p>` +
+    `<h3>Delivery address</h3><p>Add your name and postcode too, and we fill it in for you at checkout. You can still change it there. Leave it empty if you do not want that.</p>` +
     input("line1", "Address", 'type="text" maxlength="120" autocomplete="address-line1"', a?.line1) +
     input("line2", "Apartment, unit (optional)", 'type="text" maxlength="120" autocomplete="address-line2"', a?.line2) +
     input("city", "City or suburb", 'type="text" maxlength="80" autocomplete="address-level2"', a?.city) +
@@ -165,7 +168,7 @@ async function accountView(r: AccountRequest, s: CustomerSession, o: { said?: st
 <h2>Email address</h2>${email}
 <h2>Your details</h2><details><summary>${s.name || a ? "Name and delivery address" : "Add your name and delivery address"}</summary>${form("save", details)}</details>
 <h2>Sign out</h2><div class="sf-acc__row">${form("out", button("Sign out", true), "")}${form("out_everywhere", button("Sign out on every device", true), "")}</div>
-<details><summary>Delete my account</summary><p>This deletes your account and what you saved in it. The store keeps your orders, because it has to keep its sales records.</p>${form("delete", button("Delete my account", true))}</details>`,
+${form("delete", button("Delete my account", true))}`,
   };
 }
 
@@ -184,12 +187,12 @@ const askProblem = (a: Exclude<AskResult, { kind: "asked" }>): { text: string; s
   a.kind === "bad_email"
     ? { text: "Check the email address and try again.", status: 400, extra: {} }
     : a.kind === "slow_down"
-      ? { text: "You asked for a few codes already. Wait a little while and try again.", status: 429, extra: { "retry-after": String(a.retryAfterSeconds) } }
+      ? { text: "Too many codes were asked for from your connection. Try again later.", status: 429, extra: { "retry-after": String(a.retryAfterSeconds) } }
       : { text: "We cannot send codes just now. Try again later. You can still buy without an account, and track an order with its number and email address.", status: 503, extra: {} };
 
 async function act(r: AccountRequest): Promise<Response> {
   const { request, env, deps = {} } = r;
-  if (!fromOwnPage(request)) return draw(r, { title: "Sign in", state: "message", body: `${alert("That did not come from this page.")}<p><a href="/account">Go to your account</a></p>` }, 403);
+  if (!fromOwnPage(request)) return draw(r, { title: "Sign in", state: "message", body: `${alert("Something went wrong. Open your account page and try again.")}<p><a href="/account">Your account</a></p>` }, 403);
   const body = await readBody(request, 8_192);
   if (!body.ok) return draw(r, signInView(alert("We could not read that. Try again.")), body.status);
   const what = field(body.value, "do");
@@ -203,7 +206,10 @@ async function act(r: AccountRequest): Promise<Response> {
       // The code for a new address only counts together with the account it was asked for.
       if (!s || s.id !== t.customerId) return go("/account", [clearCookie(request, "signin")]);
       const changed = await changeEmail(env, request, s, t.email, deps);
-      if (changed !== "taken") return go("/account?done=email", changed.cookies);
+      if (changed !== "taken") {
+        if (changed.notice) r.waitUntil(flushOutbox(env, { onlyId: changed.notice, ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) }));
+        return go("/account?done=email", changed.cookies);
+      }
       return draw(r, await accountView(r, s, { said: alert(`${t.email} has an account of its own here. Sign in with that address and delete it first, then change this one.`) }), 409, [clearCookie(request, "signin")]);
     }
     const again = t.kind === "wrong" ? `That is not the code. You can try ${t.triesLeft === 1 ? "once more" : `${t.triesLeft} more times`}.` : t.kind === "slow_down" ? "Too many tries. Wait a few minutes and try again." : `That code no longer works. A code can be used once, within 10 minutes, and tried ${CODE_TRIES} times. Ask for a new one.`;
@@ -218,7 +224,9 @@ async function act(r: AccountRequest): Promise<Response> {
     const a = await askForCode(env, request, { email: body.value["email"], purpose: "sign_in" }, deps);
     if (a.kind === "asked") return go("/account?code", [a.cookie]);
     const p = askProblem(a);
-    return draw(r, signInView(alert(p.text), field(body.value, "email").slice(0, 254)), p.status, [], p.extra);
+    // The code this browser already has still works, so its form stays.
+    const waiting = await pendingCode(env, request, deps);
+    return draw(r, waiting?.purpose === "sign_in" ? codeView(waiting.email, alert(p.text)) : signInView(alert(p.text), field(body.value, "email").slice(0, 254)), p.status, [], p.extra);
   }
 
   // Everything below changes an account.
@@ -242,6 +250,13 @@ async function act(r: AccountRequest): Promise<Response> {
       await signOut(env, s, what === "out_everywhere");
       return go(`/account?done=${what === "out" ? "out" : "everywhere"}`, [clearCookie(request, "account"), clearCookie(request, "signin")]);
     case "delete":
+      if (body.value["sure"] !== "yes") {
+        return draw(r, {
+          title: "Delete your account?",
+          state: "message",
+          body: `<p>This deletes your account and the name and address you saved. You cannot undo it. The store keeps your orders, because it has to keep its sales records.</p>${form("delete", `<input type="hidden" name="sure" value="yes">${button("Yes, delete my account")}`)}<p><a href="/account">No, keep it</a></p>`,
+        });
+      }
       await env.DB.batch(deleteAccountStatements(env, s.id));
       return go("/account?done=deleted", [clearCookie(request, "account"), clearCookie(request, "signin")]);
     default:

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledThemes } from "../../themes/src/index.ts";
-import { emailAllowance } from "../src/addons/emails.ts";
+import { ADDON_LIMIT_SQL, emailAllowance } from "../src/addons/emails.ts";
 import { normalizePath } from "../src/analytics/ingest.ts";
 import type { Env } from "../src/env.ts";
 import { createWorker } from "../src/index.ts";
 import { resetContentVersionCache } from "../src/public/cache.ts";
-import { ACCOUNT_ORDERS_SQL, codeToTerminal, customerFromRequest, normalizeEmail, visitorNetwork } from "../src/services/accounts.ts";
+import { ACCOUNT_ORDERS_SQL, CHECKOUT_SECONDS, codeToTerminal, customerFromRequest, normalizeEmail, visitorNetwork } from "../src/services/accounts.ts";
 import { BACKUP_TABLES } from "../src/services/backup.ts";
 import { createCheckoutSession } from "../src/services/checkout.ts";
 import { queueEmailStatement } from "../src/services/email.ts";
@@ -67,6 +67,13 @@ const switchOn = (value: unknown = { enabled: true }): void => {
   resetStoreBaseMemo(env);
   resetContentVersionCache();
 };
+/** The store's cron, as Cloudflare runs it. */
+async function hour(): Promise<void> {
+  const waits: Promise<unknown>[] = [];
+  await worker.scheduled!({ scheduledTime: Date.now(), cron: "17 * * * *" } as never, env, { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never);
+  await Promise.all(waits);
+}
+const sentTo = (email: string): Mail[] => mails.filter((m) => m.to[0] === email);
 const later = (seconds: number): void => void vi.setSystemTime(Date.now() + seconds * 1000);
 
 beforeEach(() => {
@@ -216,11 +223,34 @@ describe("codes", () => {
     expect((await thief.post({ do: "code", code })).status).toBe(400);
     expect((await b.post({ do: "code", code })).status).toBe(303);
   });
-  it("only the newest one for an address works", async () => {
-    const one = await ask(new Browser("198.51.100.1"));
-    const two = await ask(new Browser("198.51.100.2"));
-    expect((await one.b.post({ do: "code", code: one.code })).status).toBe(400);
-    expect((await two.b.post({ do: "code", code: two.code })).status).toBe(303);
+  it("a stranger who asks for the same address does not cancel yours, and gets nothing", async () => {
+    const mine = await ask(new Browser("198.51.100.1"));
+    const stranger = await ask(new Browser("198.51.100.2"));
+    expect((await stranger.b.post({ do: "code", code: mine.code === stranger.code ? wrong(mine.code) : mine.code })).status).toBe(400);
+    expect((await mine.b.post({ do: "code", code: mine.code })).status).toBe(303);
+  });
+  it("in one browser only the newest works, and asking once too often keeps it", async () => {
+    const b = new Browser();
+    const codes: string[] = [];
+    const answers: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      await b.post({ do: "ask", email: "a@example.com" });
+      codes.push(lastCode());
+      if (i) answers.push(`${b.setCookies.join()} ${await b.get()}`);
+    }
+    expect(mails).toHaveLength(4);
+    expect(new Set(answers).size).toBe(1); // the fifth looks like the others
+    if (codes[0] !== codes[4]) expect((await b.post({ do: "code", code: codes[0]! })).status).toBe(400);
+    expect((await b.post({ do: "code", code: codes[4]! })).status).toBe(303);
+  });
+  it("still works after a request that could not be sent, and its form stays", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { b, code } = await ask();
+    mailAnswer = () => new Response("{}", { status: 429 });
+    const res = await b.post({ do: "ask", email: "a@example.com" });
+    expect([res.status, b.setCookies]).toEqual([503, []]);
+    expect(await res.text()).toContain("one-time-code");
+    expect((await b.post({ do: "code", code })).status).toBe(303);
   });
   it.each(["", "12345", "1234567", "abcdef", "' OR 1=1 --"])("refuses %j", async (code) => {
     const { b } = await ask();
@@ -247,16 +277,26 @@ describe("limits", () => {
     expect(mails).toHaveLength(4);
     expect(new Set(pages).size).toBe(1);
   });
-  it("the code that was sent last keeps working while others ask for more", async () => {
-    const victim = new Browser("198.51.100.50");
-    for (let i = 1; i <= 3; i++) await new Browser(`198.51.100.${i}`).post({ do: "ask", email: "a@example.com" });
-    await victim.post({ do: "ask", email: "a@example.com" });
-    for (let i = 5; i <= 8; i++) await new Browser(`198.51.100.${i}`).post({ do: "ask", email: "a@example.com" });
-    expect((await victim.post({ do: "code", code: lastCode() })).status).toBe(303);
-  });
-  it("eight a day for one address", async () => {
-    for (let h = 0; h < 4; h++) { for (let i = 0; i < 4; i++) await new Browser(`198.51.${h}.${i}`).post({ do: "ask", email: "a@example.com" }); later(3600); }
+  it("eight a day for one address, and what was refused does not count", async () => {
+    for (let h = 0; h < 4; h++) { for (let i = 0; i < 7; i++) await new Browser(`198.51.${h}.${i}`).post({ do: "ask", email: "a@example.com" }); later(3600); }
     expect(mails).toHaveLength(8);
+  });
+  it("one connection cannot use up the store's day: at most a third, and never more than eight", async () => {
+    for (const [dailyEmails, most] of [[20, 6], [1000, 8], [2, 1]] as const) {
+      switchOn({ enabled: true, dailyEmails });
+      const before = mails.length;
+      const one = new Browser(`198.51.100.${dailyEmails % 250}`);
+      for (let i = 0; i < 24; i++) { await one.post({ do: "ask", email: `v${dailyEmails}-${i}@example.com` }); later(300); }
+      expect(mails.length - before).toBe(most);
+      if (dailyEmails > 2) expect((await new Browser("203.0.113.99").post({ do: "ask", email: "real@example.com" })).status).toBe(303);
+      later(86_400);
+    }
+  });
+  it("when the store's share is used, an address with too many codes hears the same as any other", async () => {
+    switchOn({ enabled: true, dailyEmails: 4 });
+    for (let i = 0; i < 4; i++) await new Browser(`198.51.100.${i}`).post({ do: "ask", email: "busy@example.com" });
+    const answer = async (ip: string, email: string) => { const r = await new Browser(ip).post({ do: "ask", email }); return [r.status, (await r.text()).replaceAll(email, "X")]; };
+    expect(await answer("203.0.113.50", "busy@example.com")).toEqual(await answer("203.0.113.51", "quiet@example.com"));
   });
   it("one visitor gets five in ten minutes, whatever the addresses", async () => {
     const b = new Browser();
@@ -281,7 +321,7 @@ describe("limits", () => {
     later(86_400);
     expect((await new Browser().post({ do: "ask", email: "z@example.com" })).status).toBe(303);
   });
-  it("order emails keep theirs: codes are not in their queue, and add-ons give up twenty of their seventy", async () => {
+  it("order emails keep theirs: codes are not in their queue, and add-ons give theirs up out of their seventy", async () => {
     await new Browser().post({ do: "ask", email: "a@example.com" });
     expect(db.count("email_outbox")).toBe(0);
     await queueEmailStatement(env, { kind: "order_confirmation", ref: "x", to: "a@example.com" }).run();
@@ -289,7 +329,14 @@ describe("limits", () => {
     expect((await emailAllowance(env)).dailyLimit).toBe(50);
     const set = (n: number) => db.raw.prepare("INSERT INTO addon_state (brand_id, addon_id, key, value) VALUES (1, 'core', 'email_daily_limit', ?) ON CONFLICT DO UPDATE SET value = excluded.value").run(String(n));
     for (const [saved, used] of [[70, 50], [30, 30], [2000, 2000]] as const) { set(saved); expect((await emailAllowance(env)).dailyLimit).toBe(used); }
-    set(70); switchOn({ enabled: false });
+    set(70);
+    for (const [dailyEmails, left] of [[1, 69], [60, 10], [70, 0], [500, 0]] as const) {
+      switchOn({ enabled: true, dailyEmails });
+      expect((await emailAllowance(env)).dailyLimit).toBe(left);
+      // What is really sent follows the same sum.
+      expect(db.raw.prepare(ADDON_LIMIT_SQL).get(1)).toEqual({ n: left });
+    }
+    switchOn({ enabled: false });
     expect((await emailAllowance(env)).dailyLimit).toBe(70);
   });
   it("a code the email service refuses is not sent again, and does not count as asked", async () => {
@@ -355,7 +402,7 @@ describe("requests from other sites", () => {
     const b = new Browser();
     await b.signIn("a@example.com");
     const attempts: Record<string, string>[] = [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://evil.test" }, { origin: "null" }, {}];
-    for (const h of attempts) for (const what of ["delete", "out", "out_everywhere", "save", "email", "ask", "code", "cancel"]) expect((await b.post({ do: what, email: "e@evil.test" }, h)).status, `${what} ${JSON.stringify(h)}`).toBe(403);
+    for (const h of attempts) for (const what of ["delete", "out", "out_everywhere", "save", "email", "ask", "code", "cancel"]) expect((await b.post({ do: what, email: "e@evil.test", sure: "yes" }, h)).status, `${what} ${JSON.stringify(h)}`).toBe(403);
     expect([db.count("customer_accounts"), db.count("customer_sessions"), mails.length]).toEqual([1, 1, 1]);
     // A link does nothing either.
     await b.get("/account?do=delete&code=123456");
@@ -446,10 +493,22 @@ describe("the account", () => {
     await b.signIn("a@example.com");
     await b.post({ do: "save", name: "Alex", line1: "1 St", city: "Sydney", country: "AU" });
     await b.post({ do: "email", email: "new@example.com" });
-    const res = await b.post({ do: "delete" });
+    expect(await (await b.post({ do: "delete" })).text()).toContain("Yes, delete my account"); // a second step, without JavaScript
+    expect(db.count("customer_accounts")).toBe(1);
+    const res = await b.post({ do: "delete", sure: "yes" });
     expect(res.headers.get("location")).toBe("/account?done=deleted");
     expect(["customer_accounts", "customer_sessions", "customer_codes", "customer_former_emails", "orders"].map((t) => db.count(t))).toEqual([0, 0, 0, 0, 1]);
     expect(b.jar.size).toBe(0);
+  });
+  it("leaves the address in no table but the orders, also after a change of address", async () => {
+    const b = new Browser();
+    await b.signIn("gone@example.com");
+    await b.post({ do: "save", name: "Zebulon", line1: "1 St", city: "Sydney", country: "AU" });
+    await b.post({ do: "email", email: "gone2@example.com" });
+    await b.post({ do: "code", code: lastCode() });
+    await b.post({ do: "delete", sure: "yes" });
+    const tables = (db.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+    expect(tables.filter((t) => /gone2?@|Zebulon/.test(JSON.stringify(db.raw.prepare(`SELECT * FROM "${t}"`).all())))).toEqual([]);
   });
   it("saves a name and an address as plain text, for countries the store delivers to", async () => {
     const b = new Browser();
@@ -519,6 +578,37 @@ describe("changing the email address", () => {
     expect([1001, 1002, 1003].map((n) => page.includes(`tok${n}`))).toEqual([true, false, true]);
     expect(await other.get()).toContain("Send me a code");
   });
+  it("orders whose payment page was open, or that Stripe reports late, stay in the account", async () => {
+    const b = await start();
+    await b.post({ do: "email", email: "new@example.com" });
+    await b.post({ do: "code", code: lastCode() });
+    addOrder(db, { number: 1001, email: "old@example.com" });
+    addOrder(db, { number: 1002, email: "old@example.com" });
+    db.raw.exec("UPDATE orders SET created_at = '2026-12-24 02:55:00' WHERE number = 1001; UPDATE orders SET created_at = '2026-12-24 03:05:00' WHERE number = 1002");
+    const page = await b.get();
+    expect([page.includes("tok1001"), page.includes("tok1002")]).toEqual([true, false]);
+  });
+  it("the old address hears of it whatever happens: with no share left, when the service refuses once, and when the account is deleted at once", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    switchOn({ enabled: true, dailyEmails: 6 });
+    const b = await start();
+    await b.post({ do: "email", email: "thief@example.com" });
+    const code = lastCode();
+    for (let i = 1; i <= 4; i++) await new Browser(`198.51.100.${i}`).post({ do: "ask", email: `x${i}@example.com` });
+    expect((await new Browser("198.51.100.9").post({ do: "ask", email: "y@example.com" })).status).toBe(503);
+    mailAnswer = () => new Response("{}", { status: 429 });
+    await b.post({ do: "code", code });
+    await b.post({ do: "delete", sure: "yes" });
+    expect(db.raw.prepare("SELECT status FROM email_outbox WHERE kind = 'account_email_changed'").get()).toEqual({ status: "queued" });
+    mailAnswer = () => new Response('{"id":"m"}');
+    const before = sentTo("old@example.com").length;
+    await hour();
+    expect(sentTo("old@example.com").slice(before)).toMatchObject([{ subject: expect.stringContaining("was changed") }]);
+    later(2 * 86_400);
+    db.raw.exec("UPDATE email_outbox SET created_at = '2026-12-24 01:00:00'");
+    await hour();
+    expect(db.count("email_outbox")).toBe(0);
+  });
   it("is refused when that address has an account, and changes nothing", async () => {
     await new Browser("198.51.100.2").signIn("new@example.com");
     const b = await start();
@@ -573,6 +663,24 @@ describe("checkout", () => {
     expect([form.get("customer_email"), form.get("customer_creation")]).toEqual(["a@example.com", "always"]);
     expect(out.contact).toBeUndefined();
   });
+  it("an answer with an address in it is for this browser alone; a guest's is as before", async () => {
+    const buy = async (b: Browser) => b.send("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: [{ variantId: "var_a1", quantity: 1 }], currency: "USD" }) });
+    const b = new Browser();
+    await b.signIn("a@example.com");
+    const save = (over: object) => b.post({ do: "save", name: "Alex", line1: "1 St", city: "Sydney", postal_code: "2000", country: "AU", ...over });
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ id: "cs_1", client_secret: "cs_1_secret_x" })));
+    await save({});
+    const res = await buy(b);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toMatchObject({ contact: { name: "Alex" } });
+    const guest = await buy(new Browser());
+    expect([guest.headers.get("cache-control"), await guest.json()]).toEqual([null, { clientSecret: "cs_1_secret_x" }]);
+    for (const part of [{ name: "" }, { postal_code: "" }]) { await save(part); expect(await (await buy(b)).json()).toEqual({ clientSecret: "cs_1_secret_x" }); }
+  });
+  it("a payment page stays open as long as the account expects", async () => {
+    const before = Math.floor(Date.now() / 1000);
+    expect(Number((await pay()).form.get("expires_at")) - before).toBe(CHECKOUT_SECONDS);
+  });
   it("hands the saved delivery address to the payment form, only for a country we deliver to", async () => {
     const b = new Browser();
     await b.signIn("a@example.com");
@@ -582,6 +690,20 @@ describe("checkout", () => {
     expect((await pay(as(b))).out.contact).toBeUndefined();
     db.raw.exec("UPDATE brands SET allowed_countries = '[\"AU\"]'; UPDATE products SET requires_shipping = 0");
     expect((await pay(as(b))).out.contact).toBeUndefined(); // a file needs no address
+  });
+});
+
+describe("what is over", () => {
+  it("is deleted by the hourly run, also when accounts are off", async () => {
+    await new Browser("198.51.100.1").signIn("a@example.com");
+    await new Browser("198.51.100.2").post({ do: "ask", email: "someone@example.com" });
+    switchOn({ enabled: false });
+    await hour();
+    expect([db.count("customer_codes"), db.count("customer_sessions")]).toEqual([1, 1]);
+    later(601); await hour();
+    expect([db.count("customer_codes"), db.count("customer_sessions")]).toEqual([0, 1]);
+    later(60 * 86_400); await hour();
+    expect([db.count("customer_sessions"), db.count("customer_accounts")]).toEqual([0, 1]);
   });
 });
 

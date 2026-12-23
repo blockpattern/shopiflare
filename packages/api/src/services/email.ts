@@ -38,7 +38,7 @@ export const CONTACT_EMAIL_DAILY_CAP = 15;
 /** The free plan's day. What add-ons (DEFAULT_DAILY_LIMIT in addons/emails.ts) and contact notices may use leaves at least 15 of it for orders. */
 export const FREE_PLAN_DAY = 100;
 
-export type EmailKind = "order_confirmation" | "contact_notification";
+export type EmailKind = "order_confirmation" | "contact_notification" | "account_email_changed";
 
 export { emailConfigured };
 
@@ -201,6 +201,15 @@ async function renderContactNotification(env: Env, row: OutboxRow): Promise<Rend
   return { to: row.to_email, replyTo: row.reply_to, subject: `Contact form: ${oneLine(m.name)} (${m.topic})`.slice(0, 200), text, tags: [{ name: "kind", value: "contact_notification" }] };
 }
 
+/** To the address a customer account had before (services/accounts.ts). It never says the new one. */
+async function renderAccountEmailChanged(env: Env, row: OutboxRow): Promise<Rendered | null> {
+  const brand = await env.DB.prepare("SELECT name, support_email FROM brands WHERE id = ?").bind(getBrandId(env)).first<{ name: string; support_email: string }>();
+  if (!brand) return null;
+  const store = oneLine(brand.name);
+  const text = `Your account at ${store} now uses another email address, so this one no longer signs in to it.\n\nIf that was not you, reply to this email.\n\n${store}`;
+  return { to: row.to_email, replyTo: brand.support_email, subject: `Your email address at ${store} was changed`.slice(0, 200), text, tags: [{ name: "kind", value: "account_email_changed" }] };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Queueing (statements, so callers can put them in the same D1 batch as the thing that caused the email)
 
@@ -264,7 +273,7 @@ async function sendRow(env: Env, row: OutboxRow, fetchImpl: typeof fetch): Promi
     await finish(env, row, "failed", { error, noTry: true });
     return { id: row.id, status: "failed", error };
   }
-  const rendered = row.kind === "order_confirmation" ? await renderOrderConfirmation(env, row) : row.kind === "contact_notification" ? await renderContactNotification(env, row) : null;
+  const rendered = row.kind === "order_confirmation" ? await renderOrderConfirmation(env, row) : row.kind === "contact_notification" ? await renderContactNotification(env, row) : row.kind === "account_email_changed" ? await renderAccountEmailChanged(env, row) : null;
   if (!rendered) {
     await finish(env, row, "failed", { error: "nothing to send: the order or message no longer exists" });
     return { id: row.id, status: "failed", error: "source record not found" };

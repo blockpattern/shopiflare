@@ -13,6 +13,7 @@ import { type RateRule, clientAddress, hitRateLimit } from "./storefront-ratelim
 //  - Only hashes are stored. The code's hash is mixed with the browser's cookie, which is not in the database, so six digits cannot be guessed from a copy.
 //  - Every address gets the same answer and the same email, known or not. An account is made at the first sign-in.
 //  - A code is sent once, at once, outside the queue of order emails, and inside a daily share of its own.
+//  - Asking never takes a working code away: every browser has its own, and one that gets no new code keeps the one it has.
 
 export const CODE_SECONDS = 600;
 export const CODE_TRIES = 5;
@@ -20,12 +21,20 @@ const DAY = 86_400;
 export const SESSION_SECONDS = 60 * DAY;
 /** However often it is used, a session ends a year after the sign-in. */
 export const SESSION_MAX_SECONDS = 365 * DAY;
+/** How long a payment page stays open (services/checkout.ts; a test compares them). */
+export const CHECKOUT_SECONDS = 3600;
+/**
+ * An order is written down when Stripe tells us, not when it was placed. So after a change of address the account also keeps orders of the old one that arrive a
+ * little later: started before the change (the hour above), and an hour for the message from Stripe. Not longer: somebody else may use the old address by then.
+ */
+const LATE_ORDER_SECONDS = CHECKOUT_SECONDS + 3600;
 /** Changing the email address needs a sign-in at most this old. */
 const FRESH_SECONDS = DAY;
 
 // Guessing: 8 codes a day for one address, 5 tries each, is 40 tries in a million.
 const PER_ADDRESS: RateRule[] = [{ bucket: "signin-mail-h", limit: 4, windowSeconds: 3600 }, { bucket: "signin-mail-d", limit: 8, windowSeconds: DAY }];
-const PER_VISITOR: RateRule[] = [{ bucket: "signin-ip", limit: 5, windowSeconds: 600 }, { bucket: "signin-ip-d", limit: 30, windowSeconds: DAY }];
+// One connection can use up at most a third of the store's day.
+const perVisitor = (dailyEmails: number): RateRule[] => [{ bucket: "signin-ip", limit: 5, windowSeconds: 600 }, { bucket: "signin-ip-d", limit: Math.max(1, Math.min(8, Math.floor(dailyEmails / 3))), windowSeconds: DAY }];
 const TRIES_PER_VISITOR: RateRule = { bucket: "signin-try", limit: 30, windowSeconds: 600 };
 
 export type CodePurpose = "sign_in" | "change_email";
@@ -151,43 +160,54 @@ export async function askForCode(env: Env, request: Request, input: { email: unk
   if (!email) return { kind: "bad_email" };
   const now = seconds(deps);
   const brandId = getBrandId(env);
-  for (const rule of PER_VISITOR) {
+  const terminal = codeToTerminal(env, request);
+  const share = await dailyShare(env, now);
+  // Stops at the first rule that refuses, so a refused request does not count for the day.
+  for (const rule of perVisitor(share.cap).slice(0, terminal ? 1 : 2)) {
     const r = await hitRateLimit(env, rule, visitorNetwork(request), now * 1000);
     if (!r.allowed) return { kind: "slow_down", retryAfterSeconds: r.retryAfterSeconds };
   }
+  // Before anything that depends on the address: when the store has nothing left, everybody hears the same.
+  if (!terminal && (!emailConfigured(env) || share.used >= share.cap)) return { kind: "not_now" };
   let send = true;
   const mailbox = email.replace(/\+[^@]*@/, "@"); // name+1@ and name+2@ are one inbox
-  for (const rule of PER_ADDRESS) if (!(await hitRateLimit(env, rule, mailbox, now * 1000)).allowed) send = false;
-  const terminal = codeToTerminal(env, request);
-  if (!terminal && !emailConfigured(env)) return { kind: "not_now" };
-  if (send && !terminal && !(await takeEmail(env, now))) return { kind: "not_now" };
+  for (const rule of PER_ADDRESS) {
+    send = (await hitRateLimit(env, rule, mailbox, now * 1000)).allowed;
+    if (!send) break;
+  }
 
-  const browser = newToken();
-  const browserHash = await sha256Hex(browser);
+  // The browser keeps its cookie from one request to the next, so the answer looks the same whether a new code went out or not.
+  const held = readCookie(request, "signin");
+  const heldHash = held && (await sha256Hex(held));
+  const row = heldHash ? await env.DB.prepare("SELECT purpose, email, customer_id, code_hash, tries, expires_at FROM customer_codes WHERE browser_hash = ? AND brand_id = ?").bind(heldHash, brandId).first<{ purpose: string; email: string; customer_id: string | null; code_hash: string | null; tries: number; expires_at: number }>() : null;
+  const browser = held && row ? held : newToken();
   const code = newCode();
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM customer_codes WHERE brand_id = ? AND expires_at <= ?").bind(brandId, now),
-    // One code that works for each address: the newest.
-    ...(send ? [env.DB.prepare("DELETE FROM customer_codes WHERE brand_id = ? AND email = ? AND code_hash IS NOT NULL").bind(brandId, email)] : []),
-    env.DB.prepare("INSERT INTO customer_codes (browser_hash, brand_id, purpose, email, customer_id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
-      browserHash, brandId, input.purpose, email, input.customerId ?? null, send ? await codeHash(browser, email, code) : null, now, now + CODE_SECONDS,
-    ),
-  ]);
-  if (send) {
-    if (terminal) console.log(`\n  Sign-in code for ${email}: ${code}\n  (Shown here because this store runs on your computer and has no email service.)\n`);
-    else if (!(await sendCode(env, email, code, input.purpose, deps))) {
-      await env.DB.prepare("DELETE FROM customer_codes WHERE browser_hash = ?").bind(browserHash).run();
-      return { kind: "not_now" };
-    }
+  if (send && terminal) console.log(`\n  Sign-in code for ${email}: ${code}\n  (Shown here because this store runs on your computer and has no email service.)\n`);
+  // Sent first and written down after: when it cannot be sent, the code this browser had still works.
+  if (send && !terminal && (!(await takeEmail(env, now, share.cap)) || !(await sendCode(env, email, code, input.purpose, deps)))) return { kind: "not_now" };
+  const works = row !== null && row.code_hash !== null && row.expires_at > now && row.tries < CODE_TRIES && row.email === email && row.purpose === input.purpose && row.customer_id === (input.customerId ?? null);
+  if (send || !works) {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM customer_codes WHERE brand_id = ? AND expires_at <= ?").bind(brandId, now),
+      env.DB.prepare("INSERT OR REPLACE INTO customer_codes (browser_hash, brand_id, purpose, email, customer_id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        await sha256Hex(browser), brandId, input.purpose, email, input.customerId ?? null, send ? await codeHash(browser, email, code) : null, now, now + CODE_SECONDS,
+      ),
+    ]);
   }
   return { kind: "asked", cookie: setCookie(request, "signin", browser, CODE_SECONDS) };
 }
 
-/** Takes one from today's share. Counted before it is sent, in one statement, so a rush cannot go over it. The day is UTC, like the provider's. */
-async function takeEmail(env: Env, now: number): Promise<boolean> {
+/** How many sign-in emails the store may send today, and how many it did. The day is UTC, like the provider's. */
+async function dailyShare(env: Env, now: number): Promise<{ cap: number; used: number }> {
+  const row = await env.DB.prepare("SELECT (SELECT value_json FROM content_blocks WHERE brand_id = ?1 AND key = ?2) AS setting, (SELECT json_extract(value, '$.n') FROM addon_state WHERE brand_id = ?1 AND addon_id = 'core' AND key = 'sign_in_sent' AND json_extract(value, '$.day') = ?3) AS used")
+    .bind(getBrandId(env), ACCOUNTS_KEY, sqlTime(now).slice(0, 10))
+    .first<{ setting: string | null; used: number | null }>();
+  return { cap: parseAccountSettings(row?.setting).dailyEmails, used: row?.used ?? 0 };
+}
+
+/** Takes one from today's share. Counted before it is sent, in one statement, so a rush cannot go over it. */
+async function takeEmail(env: Env, now: number, cap: number): Promise<boolean> {
   const brandId = getBrandId(env);
-  const row = await env.DB.prepare("SELECT value_json FROM content_blocks WHERE brand_id = ? AND key = ?").bind(brandId, ACCOUNTS_KEY).first<{ value_json: string }>();
-  const cap = parseAccountSettings(row?.value_json).dailyEmails;
   const taken = await env.DB.prepare(
     "INSERT INTO addon_state (brand_id, addon_id, key, value) VALUES (?1, 'core', 'sign_in_sent', json_object('day', ?2, 'n', 1)) ON CONFLICT (brand_id, addon_id, key) DO UPDATE SET updated_at = datetime('now'), " +
       "value = json_object('day', ?2, 'n', 1 + CASE WHEN json_extract(addon_state.value, '$.day') = ?2 THEN json_extract(addon_state.value, '$.n') ELSE 0 END) " +
@@ -203,15 +223,12 @@ async function sendCode(env: Env, to: string, code: string, purpose: CodePurpose
   const text = (store: string): string =>
     `${code}\n\nThis is your code ${purpose === "sign_in" ? `to sign in to ${store}` : `to use this address for your account at ${store}`}. Type it on the page where you asked for it. It works for 10 minutes.\n\n` +
     `Never give this code to anyone. If you did not ask for it, ignore this email: nobody can get in without the code.\n\n${store}`;
-  const result = await mail(env, to, (store) => ({ subject: `Your code for ${store}`, text: text(store) }), deps);
+  const brand = await env.DB.prepare("SELECT name, support_email FROM brands WHERE id = ?").bind(getBrandId(env)).first<{ name: string; support_email: string }>();
+  const store = oneLine(brand?.name ?? "the store");
+  const body = text(store);
+  const result = await sendViaResend(env, { to, subject: `Your code for ${store}`.slice(0, 200), text: body, html: textToHtml(body), replyTo: brand?.support_email || null, idempotencyKey: `sig_${crypto.randomUUID()}`, tags: [{ name: "kind", value: "sign_in" }] }, deps.fetchImpl ?? fetch);
   if (!result.ok) console.error("accounts: a code could not be sent:", result.error); // no address and no code in the log
   return result.ok || (result.retry && !result.wait);
-}
-
-async function mail(env: Env, to: string, write: (store: string) => { subject: string; text: string }, deps: AccountDeps) {
-  const brand = await env.DB.prepare("SELECT name, support_email FROM brands WHERE id = ?").bind(getBrandId(env)).first<{ name: string; support_email: string }>();
-  const m = write(oneLine(brand?.name ?? "the store"));
-  return sendViaResend(env, { to, subject: m.subject.slice(0, 200), text: m.text, html: textToHtml(m.text), replyTo: brand?.support_email || null, idempotencyKey: `sig_${crypto.randomUUID()}`, tags: [{ name: "kind", value: "sign_in" }] }, deps.fetchImpl ?? fetch);
 }
 
 /** The code this browser is waiting for, to draw its form. */
@@ -230,7 +247,7 @@ export async function pendingCode(env: Env, request: Request, deps: AccountDeps 
 export type TryResult =
   | { kind: "right"; purpose: CodePurpose; email: string; customerId: string | null }
   | { kind: "wrong"; triesLeft: number }
-  /** Too old, used, tried too often, replaced by a newer one, or asked for in another browser. */
+  /** Too old, used, tried too often, or asked for in another browser. */
   | { kind: "gone" }
   | { kind: "slow_down"; retryAfterSeconds: number };
 
@@ -322,11 +339,28 @@ export async function signOut(env: Env, s: CustomerSession, everywhere: boolean)
   else await env.DB.prepare("DELETE FROM customer_sessions WHERE token_hash = ?").bind(s.tokenHash).run();
 }
 
+/** Every hour, also when accounts are off: what is over is deleted, and so are notices that are done, because they hold an address. One batch. Never throws. */
+export async function clearOldAccountData(env: Env, deps: AccountDeps = {}): Promise<void> {
+  const brandId = getBrandId(env);
+  const now = seconds(deps);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM customer_codes WHERE brand_id = ? AND expires_at <= ?").bind(brandId, now),
+      env.DB.prepare("DELETE FROM customer_sessions WHERE brand_id = ? AND expires_at <= ?").bind(brandId, now),
+      env.DB.prepare("DELETE FROM email_outbox WHERE brand_id = ? AND kind = 'account_email_changed' AND status <> 'queued' AND created_at < ?").bind(brandId, sqlTime(now - DAY)),
+    ]);
+  } catch (err) {
+    console.error("accounts: clearing old data failed", err instanceof Error ? err.message : "unknown error");
+  }
+}
+
 /** The account, its sessions and its codes. Orders stay: the store has to keep them. */
 export function deleteAccountStatements(env: Env, id: string): D1PreparedStatement[] {
   const brandId = getBrandId(env);
   return [
     env.DB.prepare("DELETE FROM customer_codes WHERE brand_id = ?1 AND (customer_id = ?2 OR email = (SELECT email FROM customer_accounts WHERE id = ?2 AND brand_id = ?1))").bind(brandId, id),
+    // The notice about an earlier change holds an address. One that still waits goes out first: it may be the only thing the real owner hears.
+    env.DB.prepare("DELETE FROM email_outbox WHERE brand_id = ? AND kind = 'account_email_changed' AND ref = ? AND status <> 'queued'").bind(brandId, id),
     env.DB.prepare("DELETE FROM customer_sessions WHERE brand_id = ? AND customer_id = ?").bind(brandId, id),
     env.DB.prepare("DELETE FROM customer_former_emails WHERE brand_id = ? AND customer_id = ?").bind(brandId, id),
     env.DB.prepare("DELETE FROM customer_accounts WHERE brand_id = ? AND id = ?").bind(brandId, id),
@@ -363,31 +397,31 @@ function parseAddress(json: string | null): CustomerAddress | null {
 export const isFresh = (s: CustomerSession, deps: AccountDeps = {}): boolean => seconds(deps) - s.signedInAt <= FRESH_SECONDS;
 
 /**
- * After the code that went to the new address was typed in the account's own browser. The account keeps the orders of the old address up to now. Other
- * devices are signed out, this one gets a new key, and the old address is told (when today's share of emails allows it).
+ * After the code that went to the new address was typed in the account's own browser. The account keeps the orders of the old address up to about now. Other
+ * devices are signed out, this one gets a new key, and the old address is told: that email is queued in the same batch, like an order's, so it is tried again and does
+ * not depend on the share for codes. `notice` is its id in the queue, to send it at once.
  */
-export async function changeEmail(env: Env, request: Request, s: CustomerSession, email: string, deps: AccountDeps = {}): Promise<{ cookies: string[] } | "taken"> {
+export async function changeEmail(env: Env, request: Request, s: CustomerSession, email: string, deps: AccountDeps = {}): Promise<{ cookies: string[]; notice: string | null } | "taken"> {
   const now = seconds(deps);
   const brandId = getBrandId(env);
   const other = await env.DB.prepare("SELECT 1 AS yes FROM customer_accounts WHERE brand_id = ? AND email = ? AND id <> ?").bind(brandId, email, s.id).first();
   if (other) return "taken";
   const token = newToken();
+  const notice = emailConfigured(env) ? `eml_${crypto.randomUUID()}` : null;
   try {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO customer_former_emails (brand_id, customer_id, email, until_at) VALUES (?, ?, ?, ?) ON CONFLICT (brand_id, customer_id, email) DO UPDATE SET until_at = excluded.until_at").bind(brandId, s.id, s.email, sqlTime(now)),
+      env.DB.prepare("INSERT INTO customer_former_emails (brand_id, customer_id, email, until_at) VALUES (?, ?, ?, ?) ON CONFLICT (brand_id, customer_id, email) DO UPDATE SET until_at = excluded.until_at").bind(brandId, s.id, s.email, sqlTime(now + LATE_ORDER_SECONDS)),
       env.DB.prepare("UPDATE customer_accounts SET email = ? WHERE brand_id = ? AND id = ?").bind(email, brandId, s.id),
       env.DB.prepare("DELETE FROM customer_sessions WHERE brand_id = ? AND customer_id = ?").bind(brandId, s.id),
       sessionInsert(env, await sha256Hex(token), email, now),
+      ...(notice ? [env.DB.prepare("INSERT INTO email_outbox (id, brand_id, kind, ref, to_email) VALUES (?, ?, 'account_email_changed', ?, ?)").bind(notice, brandId, s.id, s.email)] : []),
     ]);
   } catch (err) {
     // Somebody signed in with that address in the same moment: the unique address stops the whole batch.
     if (/UNIQUE/i.test(String(err))) return "taken";
     throw err;
   }
-  if (emailConfigured(env) && (await takeEmail(env, now))) {
-    await mail(env, s.email, (store) => ({ subject: `Your email address at ${store} was changed`, text: `Your account at ${store} now uses another email address, so this one no longer signs in to it.\n\nIf that was not you, reply to this email.\n\n${store}` }), deps);
-  }
-  return { cookies: [setCookie(request, "account", token, SESSION_SECONDS), clearCookie(request, "signin")] };
+  return { cookies: [setCookie(request, "account", token, SESSION_SECONDS), clearCookie(request, "signin")], notice };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
