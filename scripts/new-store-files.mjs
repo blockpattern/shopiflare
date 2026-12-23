@@ -13,7 +13,7 @@ export function cleanAnswers(a) {
 
 const sql = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
-export function storeFiles(a, { vendor, wrangler, packageManager }) {
+export function storeFiles(a, { vendor, wrangler, packageManager, engine: made }) {
   const file = (p) => { const f = vendor.find((n) => n.startsWith(`shopiflare-${p}-`)); if (!f) throw new Error(`the ${p} package was not packed`); return `file:vendor/${f}`; };
   const engine = "node_modules/@shopiflare/api";
   return {
@@ -25,12 +25,14 @@ export function storeFiles(a, { vendor, wrangler, packageManager }) {
         "build:assets": `node ${engine}/scripts/build-assets.mjs`,
         "db:local": `node ${engine}/scripts/go-live.mjs --local`,
         "go-live": `node ${engine}/scripts/go-live.mjs`,
+        "update-store": `node ${engine}/scripts/update-store.mjs`,
         addon: `node ${engine}/scripts/addon.mjs`,
         typecheck: "tsc -p .",
       },
       dependencies: { "@shopiflare/api": file("api"), "@shopiflare/shared": file("shared"), "@shopiflare/themes": file("themes") },
       devDependencies: { "@cloudflare/workers-types": "^5.20261125.1", typescript: "^7.0.2", wrangler },
       pnpm: { overrides: { "@shopiflare/shared": file("shared") }, onlyBuiltDependencies: ["esbuild", "workerd"] },
+      ...(made && { shopiflare: { engine: made } }),
     }, null, 2) + "\n",
     "wrangler.jsonc": `{
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -102,6 +104,7 @@ An online store on [Shopiflare](https://github.com/blockpattern/shopiflare).
 |---|---|
 | See it on this computer | \`pnpm dev\`, then open http://localhost:8787 (store) and http://127.0.0.1:8787 (admin) |
 | Put it online, or update it | \`pnpm go-live\` |
+| Get a newer Shopiflare | \`pnpm update-store\`, look at it, then \`pnpm go-live\` |
 | Add an add-on | \`pnpm addon add <the file you downloaded>\` |
 
 Your products, pages and settings are in the database, not in these files: change them in the admin. The design is in the theme. To have one of your own
