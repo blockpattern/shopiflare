@@ -293,7 +293,7 @@ What the steps do is in [backups.md](backups.md). Every call can be sent again a
 
 | Call | Answer |
 |---|---|
-| `GET stored` | `{ items: [{ id, createdAt, kind, complete, bytes, rows, products, orders }], more, settings: { weekly, keep, lastAt, error }, restore, last }`. `restore`: the one being prepared (or the last one done); `last`: the one that can be undone |
+| `GET stored` | `{ items: [{ id, createdAt, kind, complete, running?, bytes, rows, products, orders }], more, settings: { weekly, keep, lastAt, error }, restore, last }`. `restore`: the one being prepared (or the last one done); `last`: the one that can be undone |
 | `POST stored` `{ kind?: "manual" \| "before" }` | `{ id, next }`. Then `POST stored/:id/step` `{ kind, at: next }` until `done` -> `{ done, next, table, progress }` |
 | `GET stored/:id` | `{ manifest }` (its text, to be kept as it is) or `{ pages }` for a copy from an earlier version |
 | `GET stored/:id/parts/:name` | a part, as it is |
@@ -303,12 +303,12 @@ What the steps do is in [backups.md](backups.md). Every call can be sent again a
 | `POST restores` `{ backup: id }` or `{ header: "<first line>" }` | a restore: `{ id, status, missing: [part numbers], total, backup: { otherStore, older, made }, storeName, preview, groups, ... }`. `409 restore_open` when there is another |
 | `POST restores/:id/parts/:n` | the part as text for a file; an empty body for a stored backup |
 | `POST restores/:id/pictures` `{ after }` | `{ done, after }`, repeat until `done` |
-| `POST restores/:id/check` | the restore with `preview`: per group and table `total`, `added`, `changed`, `later` (rows that did not exist then) and `writes` |
-| `POST restores/:id/apply` `{ groups, confirm, before? }` | the restore plus `after: { noPrice, noFiles }`. `confirm` is the store's name. Groups: `products`, `design`, `settings`, `orders`, `addons` |
+| `POST restores/:id/check` | the restore with `preview`: per group and table `total`, `added`, `changed`, `later` (rows that did not exist then) and `writes`; also `backOnSale`, `backInStock`, `giftCards`, `differentOrders`, `stockSold` |
+| `POST restores/:id/apply` `{ groups, confirm, before? }` | the restore plus `after: { noPrice, noFiles, countAgain }`. `confirm` is the store's name. Groups: `products`, `design`, `settings`, `orders`, `addons` |
 | `POST restores/:id/undo` | `{ ok }` |
 | `DELETE restores/:id` | cancels it, or drops the way back of one that is done |
 
-Errors to show as they are: `not_a_backup`, `backup_newer`, `backup_damaged`, `backup_empty`, `restore_state`, `confirm_mismatch`, `daily_limit`, `restore_failed` (nothing was changed).
+Errors to show as they are: `not_a_backup`, `backup_newer`, `backup_damaged`, `backup_empty`, `restore_state`, `confirm_mismatch`, `daily_limit`, `restore_failed` (nothing was changed). `restore_unknown`, or no answer to `apply`: ask `GET stored` whether `last` is this restore before saying that nothing changed.
 
 ### Hero background (`home_sections`, hero `data`)
 Optional fields, all nullable. Null keeps how a hero looked before they existed: the dark Arcade look when there is no `backgroundImage`, the image when there is one.

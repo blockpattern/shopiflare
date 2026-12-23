@@ -309,10 +309,19 @@ export function setStatements(env: Env, op: string, actor: string, items: StockC
           "SELECT brand_id, id, ?1, COALESCE(after, 0) - COALESCE(before, 0), after, ?3, ?4 FROM (SELECT v.brand_id, v.id, v.stock_count AS before, " +
           `CASE WHEN x.plus IS NOT NULL THEN v.stock_count + x.plus WHEN x.set_type = 'null' THEN NULL WHEN x.since IS NULL OR v.stock_count IS NULL THEN x.target ELSE x.target + ${sold} END AS after ` +
           `FROM ${ITEMS} JOIN product_variants v ON v.id = x.id AND v.brand_id = ?5 JOIN products p ON p.id = v.product_id AND p.brand_id = v.brand_id ` +
-          `WHERE p.requires_shipping = 1 AND (x.set_type IS NOT NULL OR x.plus IS NOT NULL) AND (x.plus IS NULL OR v.stock_count IS NOT NULL) AND NOT ${CONFLICT}) WHERE after IS NOT before`,
+          `WHERE (p.requires_shipping = 1 OR x.set_type = 'null') AND (x.plus IS NULL OR x.plus >= 0 OR v.stock_count + x.plus >= 0) AND (x.set_type IS NOT NULL OR x.plus IS NOT NULL) AND (x.plus IS NULL OR v.stock_count IS NOT NULL) AND NOT ${CONFLICT}) WHERE after IS NOT before`,
       ).bind(op, json, reason, actor, brandId),
       applyStatement(env, op),
     );
+    // A file that had a count by mistake: without it, it can be bought.
+    if (items.some((i) => i.stockCount === null)) {
+      out.push(
+        env.DB.prepare(
+          "UPDATE product_variants SET in_stock = 1 FROM stock_changes c WHERE c.op = ? AND c.variant_id = product_variants.id AND c.count_after IS NULL AND product_variants.brand_id = ? " +
+            "AND EXISTS (SELECT 1 FROM products p WHERE p.id = product_variants.product_id AND p.requires_shipping = 0)",
+        ).bind(op, brandId),
+      );
+    }
   }
   if (items.some((i) => i.inStock !== undefined)) {
     out.push(
@@ -373,10 +382,12 @@ export async function saveStock(env: Env, actor: Actor, raw: unknown): Promise<{
       .all<{ id: string; requires_shipping: number; stock_count: number | null; in_stock: number }>()
   ).results;
   if (known.length !== input.items.length) throw notFound("variant");
-  if (known.some((k) => k.requires_shipping === 0)) throw digitalError();
   for (const i of input.items) {
     const k = known.find((x) => x.id === i.variantId)!;
+    // Stopping to count is always fine; everything else about stock is not for a file.
+    if (k.requires_shipping === 0 && !(i.stockCount === null && i.add === undefined && i.inStock === undefined && !i.stockBackorder && i.stockLowAt == null)) throw digitalError();
     if (i.add !== undefined && k.stock_count === null) throw new ServiceError("not_counted", "this variant is not counted: give it a count first", 409);
+    if (i.add !== undefined && i.add < 0 && k.stock_count! + i.add < 0) throw new ServiceError("below_zero", `there ${k.stock_count === 1 ? "is" : "are"} only ${Math.max(0, k.stock_count!)}: you cannot take off more`, 409, { variantId: i.variantId });
     checkSwitch(i, k);
   }
   const op = newStockOp();

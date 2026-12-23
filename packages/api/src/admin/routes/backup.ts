@@ -3,7 +3,7 @@ import { ensureTables } from "../../addons/tables.ts";
 import { ServiceError } from "../../errors.ts";
 import { auditStatement } from "../../services/audit.ts";
 import { BACKUP_TABLES } from "../../services/backup.ts";
-import { backupSettings, backupStep, deleteStored, listStored, newBackupId, newManifest, openStored, readPart, saveBackupSettings, startBackup, storedPart } from "../../services/backup-store.ts";
+import { backupPage, backupStep, deleteStored, newBackupId, newManifest, openStored, readPart, saveBackupSettings, startBackup, storedPart } from "../../services/backup-store.ts";
 import { MAX_PART_CHARS, addPart, applyRestore, checkPictures, checkRestore, closeRestore, currentRestore, lastRestore, startRestore, undoRestore } from "../../services/restore.ts";
 import { type AdminRequest, type AdminRoute, bigBody } from "../router.ts";
 
@@ -21,8 +21,8 @@ const id = (r: AdminRequest): string => r.params["id"]!;
 export const backupRoutes: AdminRoute[] = [
   route("GET", "stored", async (r) => {
     const tables = await restorable(r);
-    const [stored, settings, current, last] = await Promise.all([listStored(r.env), backupSettings(r.env), currentRestore(r.env, tables), lastRestore(r.env, tables)]);
-    return { ...stored, settings, restore: current, last };
+    const [page, current, last] = await Promise.all([backupPage(r.env), currentRestore(r.env, tables), lastRestore(r.env, tables)]);
+    return { ...page, restore: current, last };
   }),
   route("POST", "stored", async (r) => startBackup(r.env, r.user.email, (await r.body())["kind"] === "before" ? "before" : "manual")),
   route("POST", "stored/:id/step", async (r) => {

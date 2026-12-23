@@ -185,6 +185,7 @@ count becomes exactly the number given, which is what an import wants. `inStock`
   productStatus, variantTitle, sku, inStock, stockCount, stockSeq, stockBackorder, stockLowAt, low }], nextCursor, settings, counts }` (`counts` on the first page).
 - `POST /inventory` `{ items: [{ variantId, stockCount? | add?, stockSeq?, stockBackorder?, stockLowAt?, inStock? }], reason?: "correction" | "import" }`, at most 50.
   `{ items: [{ variantId, status: "saved" | "unchanged" | "conflict", stockCount, inStock, stockSeq }] }`. A conflict leaves that count alone and saves the others.
+  An `add` that would take a count below zero is `409 below_zero`. `stockCount: null` is also accepted for a digital product.
 - `GET /variants/:id/stock-history` query `limit`, `cursor`. `{ items: [{ id, at, change, countAfter, reason, actor, order }], nextCursor }`, newest first. Kept for 400 days.
 - `POST /orders/:id/restock` `{ items?: [{ itemId, quantity }] }` puts items of an order back; without `items`, all that can. Never more than the order took.
   `409 nothing_to_return`, `409 too_many`. Cancelling can do it in one step: `POST /orders/:id/transition { to: "cancelled", restock: true }`. Opening that order again takes them off again.

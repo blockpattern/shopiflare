@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Admin, bootAdmin, sleep } from "./dom-harness.ts";
 // @ts-expect-error plain JS module
-import { fileName, groupLines, notes, patient, writesWarning } from "../public/js/screens/backups-model.js";
+import { NEVER, fileName, groupLines, notes, patient, writesWarning } from "../public/js/screens/backups-model.js";
 
 const change = (table: string, over: object = {}) => ({ table, total: 9, added: 0, changed: 0, later: 0, names: [], ...over });
-const preview = (over: object = {}) => ({ groups: [], settings: [], backOnSale: 0, cleaned: 0, dropped: 0, unknown: [], pictures: null, ...over });
+const preview = (over: object = {}) => ({ groups: [], settings: [], backOnSale: 0, cleaned: 0, dropped: 0, unknown: [], pictures: null, backInStock: 0, giftCards: [], differentOrders: { count: 0, numbers: [] }, stockSold: 0, ...over });
 const group = (id: string, ...tables: any[]) => ({ id, tables, writes: 0, changes: tables.reduce((n, t) => n + t.added + t.changed + t.later, 0) });
 
 describe("what a restore will do, in words", () => {
@@ -16,6 +16,9 @@ describe("what a restore will do, in words", () => {
     expect(groupLines(group("settings", change("brands", { changed: 1 })), preview({ settings: [{ field: "support_email", from: "a@b.c", to: null }] }))).toEqual(["Support email: a@b.c becomes empty."]);
     expect(groupLines(group("design", change("pages")), preview())).toEqual([]);
     expect(groupLines(group("products", change("product_media", { later: 4 })), preview())).toEqual(["Small details change."]);
+  });
+  it("says that stock counts stay, also when nothing else differs", () => {
+    expect(NEVER).toContain("the stock counts you have now");
   });
   it("warns about another store, missing pictures, the free plan's day", () => {
     const job = { backup: { otherStore: true, store: { name: "Other", domain: "other.test" } }, preview: preview({ pictures: { missing: 1, keys: ["media/2026/a.webp"] }, unknown: ["x"], dropped: 2 }) };

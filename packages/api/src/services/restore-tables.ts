@@ -32,7 +32,13 @@ export interface ExactRule extends RuleBase {
   within?: { col: string; table: BackupTable };
   /** Do not delete such a row while this is true (SQL about `t`); `laterKept` is then done to it. */
   unless?: string;
-  laterKept?: { set: string };
+  /** `first`: a statement before it, with `:later` for which rows. `done`: true for a row that needs nothing. */
+  laterKept?: { first?: string; set: string; done: string };
+  /**
+   * Columns whose new value is not simply the backup's: SQL about the row now (`t`), the backup's value (`:then`) and its other columns (`:then.x`).
+   * When a restore is undone, `:then` is the value from just before it and `:at` is when it was done; otherwise `:at` is empty.
+   */
+  merge?: Readonly<Record<string, string>>;
   /** Foreign keys. A row whose parent does not exist is dropped. */
   parents?: readonly { col: string; table: BackupTable }[];
   /** Links that are emptied when what they point at does not exist. */
@@ -85,7 +91,14 @@ export const RESTORE = {
     exact("products", {
       unique: ["sku"], keep: ["stock_count"], later: "delete", ...ofProduct,
       unless: "(EXISTS (SELECT 1 FROM order_items x WHERE x.brand_id = t.brand_id AND x.variant_id = t.id) OR EXISTS (SELECT 1 FROM product_files x WHERE x.brand_id = t.brand_id AND x.product_id = t.product_id AND x.variant_id = t.id))",
-      laterKept: { set: "in_stock = 0" },
+      // A count and what can be bought never disagree, so its count goes to 0 as well, with a line in the stock history that an undo reads back.
+      laterKept: {
+        first: "INSERT INTO stock_changes (brand_id, variant_id, op, delta, count_after, reason, actor) SELECT t.brand_id, t.id, 'restore:' || :j, -t.stock_count, 0, 'correction', 'system' FROM product_variants t WHERE :later AND t.stock_count <> 0",
+        set: "in_stock = 0, stock_backorder = 0, stock_count = CASE WHEN stock_count IS NULL THEN NULL ELSE 0 END",
+        done: "t.in_stock = 0 AND t.stock_backorder = 0 AND COALESCE(t.stock_count, 0) = 0",
+      },
+      // Counted now or then: the count decides (`after`), not a switch from another day.
+      merge: { in_stock: "CASE WHEN t.stock_count IS NULL AND :then.stock_count IS NULL THEN :then ELSE t.in_stock END" },
       // Whether a counted variant can be bought follows from its count, which stayed.
       after: "UPDATE product_variants SET in_stock = CASE WHEN stock_count > 0 OR stock_backorder = 1 THEN 1 ELSE 0 END WHERE brand_id = :b AND stock_count IS NOT NULL AND id IN :rows AND in_stock <> CASE WHEN stock_count > 0 OR stock_backorder = 1 THEN 1 ELSE 0 END",
     }),
@@ -114,8 +127,11 @@ export const RESTORE = {
   media_assets: [add("design", { same: ["r2_key"] })],
   export_profiles: [exact("settings", { later: "keep" })],
 
-  // The codes come back as they were; how often each was used stays as it is now.
-  discount_codes: [exact("products", { unique: ["code"], keep: ["uses"], later: { set: "active = 0" } })],
+  // The codes come back as they were; how often each was used stays as it is now. One that is switched off now stays off: it may have leaked.
+  // Undo switches on again what the restore switched off, and nothing that somebody changed since.
+  discount_codes: [
+    exact("products", { unique: ["code"], keep: ["uses"], later: { set: "active = 0" }, merge: { active: "CASE WHEN datetime(t.updated_at) <= datetime(:at) THEN :then ELSE MIN(t.active, :then) END" } }),
+  ],
 
   export_batches: [add("orders")],
   orders: [add("orders", { same: ["stripe_session_id", "public_token"] })],
@@ -124,8 +140,9 @@ export const RESTORE = {
   refunds: [add("orders", { parent: { col: "order_id", table: "orders" } })],
   order_files: [add("orders", { parent: { col: "order_id", table: "orders" } })],
   discount_uses: [add("orders", { parent: { col: "order_id", table: "orders" } })],
-  // A card that exists keeps its balance and its entries. One that is missing comes back with both; undoing leaves it when it was used since.
-  gift_cards: [add("orders", { same: ["code"], staysIf: "EXISTS (SELECT 1 FROM gift_card_entries x WHERE x.card_id = t.id AND datetime(x.created_at) > datetime(:at))" })],
+  // A card that exists keeps its balance and its entries. One that is missing comes back with both; undoing leaves it when it was used since,
+  // or is being used at this moment. Entries of an order that comes back, for a card that exists, are in restore-sql.ts (ordersMoney).
+  gift_cards: [add("orders", { same: ["code"], staysIf: "EXISTS (SELECT 1 FROM gift_card_entries x WHERE x.card_id = t.id AND datetime(x.created_at) > datetime(:at)) OR EXISTS (SELECT 1 FROM gift_card_holds h WHERE h.card_id = t.id AND h.state = 'held')" })],
   gift_card_entries: [add("orders", { parent: { col: "card_id", table: "gift_cards" } })],
   contact_messages: [add("orders")],
   email_signups: [add("orders", { same: ["email"] })],

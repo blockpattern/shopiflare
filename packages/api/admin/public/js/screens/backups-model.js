@@ -1,5 +1,5 @@
 // Backups without the DOM: reading files (also the earlier formats), what a restore will change in words, and the steps with their retries.
-import { date } from "../lib/format.js";
+import { dateTime } from "../lib/format.js";
 
 export const FORMAT = "shopiflare-backup";
 const CHUNK_CHARS = 100_000;
@@ -85,16 +85,18 @@ export function fromPages(pages) {
 
 // ---------------------------------------------------------------- in words
 export const GROUPS = {
-  products: { label: "Products and prices", what: "Products, variants, prices, categories and suppliers" },
+  products: { label: "Products and prices", what: "Products, variants, prices, categories, suppliers and discount codes", also: "Stock counts stay as they are now. A discount code that is off now stays off." },
   design: { label: "Design, pages and menus", what: "Theme, home page, banners, pages and menus" },
   settings: { label: "Settings", what: "Store details, currencies, tax, checkout limits and email texts" },
-  orders: { label: "Orders and customers", what: "Orders, refunds, messages and sign-ups" },
+  orders: { label: "Orders and customers", what: "Orders, refunds, gift cards, messages and sign-ups", also: "Only missing ones are added. The orders, refunds, gift cards and messages you have now are not replaced." },
   addons: { label: "Add-ons", what: "What your add-ons kept" },
 };
+/** Under the choices. A variant that comes back has no count now, so it does get the backup's. */
+export const NEVER = "Never changed: the stock counts you have now, staff, your web address, payments, Google, the activity log and files you sell.";
 const NOUNS = {
   products: ["product", "products"], product_variants: ["variant", "variants"], variant_prices: ["price", "prices"], collections: ["category", "categories"], suppliers: ["supplier", "suppliers"],
   pages: ["page", "pages"], nav_items: ["menu link", "menu links"], media_assets: ["picture in Files", "pictures in Files"], orders: ["order", "orders"], contact_messages: ["message", "messages"], email_signups: ["sign-up", "sign-ups"],
-  brand_currencies: ["currency", "currencies"],
+  brand_currencies: ["currency", "currencies"], discount_codes: ["discount code", "discount codes"],
 };
 const FIELDS = {
   name: "Store name", legal_name: "Legal name", abn: "ABN", business_address: "Address", phone: "Phone", support_email: "Support email", logo_r2_key: "Logo", admin_logo_r2_key: "Admin logo", timezone: "Time zone",
@@ -102,6 +104,7 @@ const FIELDS = {
 };
 export const count = (n, table) => `${n.toLocaleString("en")} ${NOUNS[table][n === 1 ? 0 : 1]}`;
 const verb = (n, one, many) => (n === 1 ? one : many);
+const minor = (n, currency) => { const f = new Intl.NumberFormat("en", { style: "currency", currency }); return f.format(n / 10 ** f.resolvedOptions().maximumFractionDigits); };
 const short = (v) => { const s = v === null || v === "" ? "empty" : String(v); return s.length > 60 ? `${s.slice(0, 57)}…` : s; };
 
 /** Lines that say what bringing a group back does. Empty: it is the same as now. */
@@ -110,11 +113,16 @@ export function groupLines(group, preview) {
   const out = [];
   if (group.id === "orders") {
     for (const k of ["orders", "contact_messages", "email_signups"]) if (t[k] && t[k].added) out.push(`${count(t[k].added, k)} that ${verb(t[k].added, "is", "are")} missing now ${verb(t[k].added, "comes", "come")} back.`);
+    for (const c of preview.giftCards) out.push(`${c.count === 1 ? "1 gift card" : `${c.count} gift cards`} missing now ${verb(c.count, "comes", "come")} back, with ${minor(c.totalMinor, c.currency)} on ${verb(c.count, "it", "them")}.`);
+    if (t.orders && t.orders.added && t.gift_card_entries && t.gift_card_entries.total) out.push("What those orders paid with a gift card you still have comes off that card again.");
+    if (preview.stockSold) out.push("Your stock counts do not change with them. Count your stock again afterwards.");
+    const d = preview.differentOrders;
+    if (d.count) out.push(`${d.count === 1 ? "1 order is" : `${d.count.toLocaleString("en")} orders are`} different in the backup (${d.numbers.join(", ")}${d.count > d.numbers.length ? " and more" : ""}). ${verb(d.count, "It is", "They are")} not changed. Check ${verb(d.count, "it", "them")} before you send or refund.`);
     if (!out.length && group.changes) out.push("A few records that are missing now come back.");
     return out;
   }
   if (group.id === "addons") return group.changes ? ["What is missing now comes back. Nothing else changes."] : [];
-  const main = { products: ["products", "product_variants", "variant_prices", "collections", "suppliers"], design: ["pages", "nav_items", "media_assets"], settings: ["brand_currencies"] }[group.id];
+  const main = { products: ["products", "product_variants", "variant_prices", "collections", "suppliers", "discount_codes"], design: ["pages", "nav_items", "media_assets"], settings: ["brand_currencies"] }[group.id];
   for (const k of main) {
     const x = t[k];
     if (!x) continue;
@@ -122,11 +130,12 @@ export function groupLines(group, preview) {
     if (bits.length) out.push(`${bits.join(", ")}.`);
     if (x.later) {
       const names = x.names.length ? ` (${x.names.slice(0, 3).join(", ")}${x.later > 3 ? " and more" : ""})` : "";
-      const then = { products: "archived", collections: "hidden", pages: "unpublished", brand_currencies: "switched off", product_variants: "removed, or sold out if it was ordered", nav_items: "removed" }[k];
+      const then = { products: "archived", collections: "hidden", pages: "unpublished", brand_currencies: "switched off", discount_codes: "switched off", product_variants: "removed, or sold out if it was ordered", nav_items: "removed" }[k];
       out.push(`${count(x.later, k)} added since then will be ${then}${names}.`);
     }
   }
   if (group.id === "products" && preview.backOnSale) out.push(`${count(preview.backOnSale, "products")} ${verb(preview.backOnSale, "goes", "go")} back on sale.`);
+  if (group.id === "products" && preview.backInStock) out.push(`${count(preview.backInStock, "product_variants")} ${verb(preview.backInStock, "goes", "go")} from sold out to in stock.`);
   if (group.id === "design" && t.brands && t.brands.changed) out.push("The theme and its colours change.");
   const blocks = t.content_blocks ? t.content_blocks.added + t.content_blocks.changed + t.content_blocks.later : 0;
   if (group.id === "design" && blocks) out.push("The home page, banners, footer or policy texts change.");
@@ -162,7 +171,7 @@ export function notes(job) {
 export const sizeText = (n) => (n === null || n === undefined ? "–" : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 export const KINDS = { manual: "You", auto: "Every week", before: "Before a restore", older: "Earlier version" };
 export const fileName = (store, iso) => `${(store || "store").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "store"}-backup-${String(iso).slice(0, 10)}.jsonl`;
-export const backupDate = (job) => (job.backup.createdAt ? date(job.backup.createdAt) : "an unknown day");
+export const backupDate = (job) => (job.backup.createdAt ? dateTime(job.backup.createdAt) : "an unknown day");
 
 /** Tries again when the connection or the server had a moment. An answer that will not change (4xx) is final. */
 export async function patient(run, { tries = 4, pause = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
