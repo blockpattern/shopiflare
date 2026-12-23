@@ -43,7 +43,7 @@ There is no single command for this yet. It takes about five minutes.
 **Go back.** `npx wrangler rollback` puts the previous version of the program online *(not tested here)*. Database changes only ever add, so the older
 program works with the newer database. Then put the old files back in `vendor/`. With Git, that is one checkout.
 
-A store made with `pnpm new-store` before December 24, 2026 needs one more line in its `package.json`, or a newer pnpm cannot install it:
+A store made with `pnpm new-store` before 24 December 2026 needs one more line in its `package.json`, or a newer pnpm cannot install it:
 `"packageManager": "pnpm@10.28.0",`
 
 ## Publish from GitHub
