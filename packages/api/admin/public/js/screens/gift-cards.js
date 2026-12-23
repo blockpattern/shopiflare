@@ -153,8 +153,14 @@ route("/marketing/gift-cards/:id", async (ctx) => {
     });
   }
   async function flip() {
-    if (card.active && !(await confirmDialog({ title: `Switch off the card ending ${card.last4}?`, message: `Nobody can pay with it until you switch it on again. The ${moneyOf(card.balanceMinor, card.currency)} stays on it.${card.heldMinor > 0 ? " Somebody is paying with it right now; that payment can still finish." : ""}`, confirmLabel: "Switch off", danger: true }))) return;
-    try { update(await api.patch(`${URL}/${enc(id)}`, { active: !card.active })); toast(card.active ? "Switched on" : "Switched off"); } catch (err) { toast(err.message, "error"); }
+    if (card.active && !(await confirmDialog({ title: `Switch off the card ending ${card.last4}?`, message: `Nobody can pay with it until you switch it on again. The ${moneyOf(card.balanceMinor, card.currency)} stays on it.${card.heldMinor > 0 ? " Somebody has it in an open checkout right now. That checkout will be closed." : ""}`, confirmLabel: "Switch off", danger: true }))) return;
+    try {
+      const r = await api.patch(`${URL}/${enc(id)}`, { active: !card.active });
+      update(r);
+      const open = r.stillOpen;
+      if (open) toast(`Switched off, but ${moneyOf(open.paidMinor + open.unknownMinor, card.currency)} ${open.unknownMinor > 0 ? "may still be spent in a checkout we could not check" : "was just spent on an order that will show up in a moment"}.`, "error");
+      else toast(card.active ? "Switched on" : "Switched off");
+    } catch (err) { toast(err.message, "error"); }
   }
 
   function draw() {

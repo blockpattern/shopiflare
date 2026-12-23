@@ -48,13 +48,19 @@ install that already runs this code from `core/`: the schema and behaviour are i
 - Backups now contain gift card codes, which are as good as money. Keep them where nobody else can read them.
 - Themes of your own: print `OrderPublicView.giftCards` before you sell gift cards. See "Gift cards" in `docs/themes.md`.
 
+- Switching a card off closes the checkouts that hold it. Refund windows and notes say when money of a sold card may still be spent, and what it already paid for. Putting money back on a card
+  whose own purchase was refunded or disputed needs a yes (`409 needs_confirmation`, then `confirm: true`).
+- Admin API: for staff, `GET /orders/:id` has `public_token` and `stripe_session_id` as `null` on an order that sold gift cards. Those open the page with the codes. The owner still gets both.
+
 ### Discount codes (added before the first tagged release)
 - Marketing > Discounts: a percentage or an amount for each currency, first and last day, minimum spend, a limit, once per customer, the whole order or chosen products and
   categories. Shoppers type the code on the checkout page. See `docs/discounts-and-gift-cards.md`.
 - **Migration 0025** adds `discount_codes`, `discount_uses`, and `discount_minor` and `discount_code` on orders. Run it before deploying. A store without codes shows the
   same pages and sends Stripe the same request as before.
-- Recommended: add the event `checkout.session.expired` to the store's Stripe webhook. Then a code held by an abandoned checkout is free right away; without it, the
+- Recommended: add the events `checkout.session.expired` and `checkout.session.async_payment_failed` to the store's Stripe webhook. Then a code held by an abandoned checkout is free right away; without it, the
   store asks Stripe within the hour (it needs the cron that new stores have).
+- One visitor can try 40 wrong codes in ten minutes, counted for a whole IPv6 network (/64). The forms that had a limit already (contact, tracking, sign-up) now count IPv6 the same way.
+- A currency that is not counted in hundredths (yen, for one) can no longer be switched on: prices are shown with two decimals. One that is on already is left alone.
 - An order whose total at Stripe is not its subtotal minus its discount is now held for review.
 - Themes of your own: print `data-sf-checkout-codes` and `OrderPublicView.adjustments` to show codes. See "Codes at the checkout" in `docs/themes.md`.
 

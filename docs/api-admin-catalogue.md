@@ -293,6 +293,7 @@ A **currency**: `{ "currency": "EUR", "symbol", "rateMicro", "rateUpdatedAt", "r
   stripeFeeFixedMinor, fxFeeBp, enabled, countries`); a new currency needs `symbol` and `rateMicro`. **Does not reprice.** The base currency
   rate is fixed at 1,000,000 (`400 base_currency_rate_fixed`); the default currency cannot be disabled (`409 default_currency`). Changing `rateMicro` sets `rateUpdatedAt`.
   Response `{ "currency": <currency>, "repriceNeeded": bool }`.
+  `409 currency_not_supported`: a currency that is not counted in hundredths (JPY, KWD) cannot be switched on, because prices are shown with two decimals. One that is on already can still be changed.
 - `GET /pricing/preview` - "what would change". Query `currency` (required), optional what-if overrides `rateMicro`, `roundStepMinor`,
   `roundEndingMinor`, `limit` (1-40, default 25), `cursor` (SKU keyset). Read-only:
   `{ "currency", "settings": { "rateMicro", "roundStepMinor", "roundEndingMinor" }, "items": [{ "variantId", "sku", "productId", "productTitle", "variantTitle",

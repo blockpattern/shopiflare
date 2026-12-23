@@ -39,7 +39,7 @@ export const DEFAULT_HANDLERS: WebhookHandlers = {
   "charge.refunded": handleChargeRefunded,
   "charge.dispute.created": handleDisputeCreated,
   "refund.failed": handleRefundFailed,
-  // Optional: without it, the hourly cron asks Stripe how a checkout with a code ended. Name checked 2026-12-24 (see services/stripe-sessions.ts).
+  // Optional: without it, the hourly cron asks Stripe how a checkout with a code ended. Name read 2026-12-24 (see services/stripe-sessions.ts).
   "checkout.session.expired": endedWithoutPayment,
   // A delayed payment method that did not come through. Name checked 2026-12-24 (docs.stripe.com/checkout/fulfillment). The store asks for cards only, so it should not happen.
   "checkout.session.async_payment_failed": endedWithoutPayment,

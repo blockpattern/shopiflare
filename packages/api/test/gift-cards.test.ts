@@ -84,7 +84,7 @@ describe("paying with a gift card", () => {
   it("leaves enough to pay for a card payment, and says so", async () => {
     const { id, code } = await make(19980);
     const q = (await quote([code])).codes!;
-    expect(q).toMatchObject({ giftCardMinor: 19879, totalMinor: 120, note: "A$1.01 stays on your gift card, because card payments start at A$1.20.", problems: [] });
+    expect(q).toMatchObject({ giftCardMinor: 19879, totalMinor: 120, note: "A$1.01 stays on your gift card, because the smallest card payment we can take is A$1.20.", problems: [] });
     await s.pay((await s.checkout(MAX, { codes: [code] })).sessionId);
     expect(balance(id)).toBe(101);
     addsUp();
@@ -364,11 +364,13 @@ describe("the owner's side", () => {
     expect(s.rows("SELECT action FROM audit_log WHERE entity = 'gift_cards'").map((r) => r.action)).toEqual(["gift_card.create", "gift_card.adjust", "gift_card.adjust"]);
     addsUp();
   });
-  it("a card that is switched off keeps its balance; a checkout that is open already may finish", async () => {
+  it("switching a card off closes the checkout that holds it, and keeps the balance", async () => {
     const { id, code } = await make(5000);
     const r = await s.checkout(MAX, { codes: [code] });
-    await s.admin("PATCH", `/gift-cards/${id}`, { active: false, reason: "Lost" });
-    expect(await s.pay(r.sessionId)).toMatchObject({ needs_review: 0, gift_card_minor: 5000 });
+    const off = await s.admin("PATCH", `/gift-cards/${id}`, { active: false, reason: "Lost" });
+    expect([off.body.card.active, off.body.card.heldMinor, off.body.stillOpen]).toEqual([false, 0, undefined]);
+    expect(s.session(r.sessionId).status).toBe("expired");
+    expect(balance(id)).toBe(5000);
     expect((await s.admin("GET", "/gift-cards?state=off")).body.cards).toHaveLength(1);
     addsUp();
   });

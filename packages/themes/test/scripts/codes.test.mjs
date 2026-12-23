@@ -115,6 +115,35 @@ describe("the code field", () => {
     await use("TEN");
     expect(say()).toBe(TEXT.codeTooMany);
   });
+  it("a code that makes a gift card unnecessary is accepted, and says which card", async () => {
+    const covered = "Your order is covered already, so the gift card ending CARD is not needed.";
+    sessionStorage.setItem(STORAGE.codes, JSON.stringify({ codes: ["CARD"] }));
+    start({}, { "/api/cart/quote": async (u, i, c) => {
+      const asked = c.body.codes || [];
+      const free = asked.some((x) => x.toUpperCase() === "FREE");
+      const base = await quote(u, i, { ...c, body: { ...c.body, codes: undefined } }).json();
+      const applied = free ? [{ kind: "discount", code: "FREE", label: "Discount (FREE)", amountMinor: 2000 }] : asked.length ? [{ kind: "gift_card", code: "CARD", label: "Gift card ending CARD", amountMinor: 1500 }] : [];
+      return res({ ...base, codes: { applied, problems: free && asked.length > 1 ? [{ code: "CARD", error: "not_needed", message: covered }] : [], discountMinor: free ? 2000 : 0, totalMinor: free ? 0 : 500 } });
+    } });
+    await ready();
+    await use("free");
+    expect(say()).toBe(covered);
+    expect(JSON.parse(sessionStorage.getItem(STORAGE.codes)).codes).toEqual(["FREE"]);
+  });
+  it("too many tries on a kept code does not stand in the way of paying", async () => {
+    sessionStorage.setItem(STORAGE.codes, JSON.stringify({ codes: ["TEN"] }));
+    const { f } = start({}, { "/api/cart/quote": (u, i, c) => (c.body.codes ? res({ error: "rate_limited" }, 429) : quote(u, i, c)) });
+    await ready();
+    expect(say()).toBe(TEXT.codeTooMany);
+    expect($("[data-sf-checkout-lines]").textContent).toContain("Thing");
+    expect(f.calls.filter((c) => c.url.includes("/api/checkout")).every((c) => !c.body.codes)).toBe(true);
+  });
+  it("the same when only the payment is refused for it", async () => {
+    sessionStorage.setItem(STORAGE.codes, JSON.stringify({ codes: ["TEN"] }));
+    start({}, { "/api/checkout": (_u, _i, c) => (c.body.codes ? res({ error: "rate_limited" }, 429) : res({ clientSecret: secret })) });
+    await ready();
+    expect(say()).toBe(TEXT.codeTooMany);
+  });
   it("a paid order forgets the code and the checkout it was held for", () => {
     localStorage.setItem(STORAGE.checkoutId, "x");
     sessionStorage.setItem(STORAGE.codes, "{}");

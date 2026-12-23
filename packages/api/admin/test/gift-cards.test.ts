@@ -68,6 +68,30 @@ describe("gift cards in the admin", () => {
     expect(row("SELECT balance_minor AS b FROM gift_cards WHERE id = 'gft_paid'").b).toBe(2400);
     expect(a.$(".modal")).toBeNull();
   });
+  it("asks before a refund when money of the card may still be spent, and before filling a card that was never paid for", async () => {
+    // Stripe cannot be reached, so the open checkout may have been paid for all we know.
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: any, init: any) => (String(url).startsWith("https://api.stripe.com") ? new Response("{}", { status: 500 }) : real(url, init))) as typeof fetch;
+    a.db.raw.exec(`UPDATE gift_cards SET active = 1 WHERE id = 'gft_test'; UPDATE gift_cards SET order_id = 'ord_1' WHERE id = 'gft_paid';
+      INSERT INTO gift_card_holds (id, card_id, checkout_id, stripe_session_id, currency, amount_minor, state, expires_at) VALUES ('h1', 'gft_test', 'c1', 'cs_test_open1234', 'USD', 1500, 'held', 1);
+      DELETE FROM gift_card_entries WHERE kind = 'refund'; UPDATE orders SET gift_card_refunded_minor = 0, payment_status = 'disputed'`);
+    await a.go("#/orders");
+    await a.go("#/orders/ord_1");
+    await press("Refund");
+    expect(a.$(".modal").textContent).toContain("$15.00 of it is in a checkout that is open right now.");
+    await press("Refund", ".modal");
+    expect(a.$$(".modal").at(-1).textContent).toContain("we could not check a checkout that uses $15.00 of it");
+    await press("Cancel", ".modal");
+    expect(a.$(".modal .fld-err").textContent).toBe("Nothing was refunded. The gift card is off.");
+    await press("Refund", ".modal");
+    await press("Refund anyway", ".modal");
+    expect(a.$$(".modal").at(-1).textContent).toContain("ending EEEE was bought with order");
+    expect(row("SELECT gift_card_refunded_minor AS g FROM orders").g).toBe(0);
+    await press("Put it back", ".modal");
+    expect(row("SELECT gift_card_refunded_minor AS g FROM orders").g).toBe(2400);
+    expect(a.$(".modal")).toBeNull();
+    globalThis.fetch = real;
+  });
   it("a product becomes a gift card with one switch", async () => {
     await a.go("#/products/prd_bottle");
     a.$("[data-at=gift-card]").click();
