@@ -5,7 +5,8 @@ import { normalizePath } from "../src/analytics/ingest.ts";
 import type { Env } from "../src/env.ts";
 import { createWorker } from "../src/index.ts";
 import { resetContentVersionCache } from "../src/public/cache.ts";
-import { ACCOUNT_ORDERS_SQL, CHECKOUT_SECONDS, codeToTerminal, customerFromRequest, normalizeEmail, visitorNetwork } from "../src/services/accounts.ts";
+import { ACCOUNT_ORDERS_SQL, CHECKOUT_SECONDS, codeToTerminal, customerFromRequest, normalizeEmail } from "../src/services/accounts.ts";
+import { clientAddress } from "../src/services/storefront-ratelimit.ts";
 import { BACKUP_TABLES } from "../src/services/backup.ts";
 import { createCheckoutSession } from "../src/services/checkout.ts";
 import { queueEmailStatement } from "../src/services/email.ts";
@@ -306,7 +307,7 @@ describe("limits", () => {
     expect(b.setCookies).toEqual([]);
   });
   it("counts a home's IPv6 addresses as one", () => {
-    const of = (ip: string) => visitorNetwork(new Request(ORIGIN, { headers: { "cf-connecting-ip": ip } }));
+    const of = (ip: string) => clientAddress(new Request(ORIGIN, { headers: { "cf-connecting-ip": ip } }));
     expect(of("2001:db8:0:1::5")).toBe(of("2001:0db8:0000:0001:aaaa:bbbb:cccc:dddd"));
     expect(of("2001:db8:0:2::5")).not.toBe(of("2001:db8:0:1::5"));
     expect(of("203.0.113.7")).toBe("203.0.113.7");

@@ -664,6 +664,11 @@ async function writeCurrency(env: Env, actor: Actor, code: string, settings: Cur
   if (code === tax.defaultCurrency && next.enabled === 0) throw new ServiceError("default_currency", "the default currency cannot be disabled", 409);
   if (code === BASE_CURRENCY && next.enabled === 0) throw new ServiceError("base_currency_required", `${BASE_CURRENCY} prices are the base prices and cannot be disabled`, 409);
 
+  // Every price in the store is shown with two decimals. A currency that is on already stays as it is; a new one that would be shown wrong is not switched on.
+  if (next.enabled === 1 && prior?.enabled !== 1 && new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits !== 2) {
+    throw new ServiceError("currency_not_supported", `${code} is not counted in hundredths, and this store shows every price with two decimals, so its prices would be wrong. Choose another currency.`, 409);
+  }
+
   const rateChanged = !prior || prior.rate_micro !== next.rate_micro;
   const repriceNeeded = !prior || rateChanged || prior.round_step_minor !== next.round_step_minor || prior.round_ending_minor !== next.round_ending_minor || (prior.enabled === 0 && next.enabled === 1);
   const unchanged =

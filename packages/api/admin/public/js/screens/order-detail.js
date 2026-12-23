@@ -163,9 +163,42 @@ route("/orders/:id", async (ctx) => {
   }
 
   /** Cards this order sold that can still be spent: refunding the order would otherwise give the money away twice. */
-  const openSold = () => ((data.giftCards && data.giftCards.sold) || []).filter((c) => c.active && c.balanceMinor > 0);
+  const openSold = () => ((data.giftCards && data.giftCards.sold) || []).filter((c) => (c.active && c.balanceMinor > 0) || c.heldMinor > 0);
   const giftLeft = () => (data.refunds && data.refunds.giftCardRefundableMinor) || 0;
   const canRefundAny = () => Boolean(data.refunds && (data.refunds.canRefund || giftLeft() > 0));
+
+  /** Switches the cards off. When money of them may still pay for an open checkout, the owner decides whether the refund goes out. */
+  async function switchOff(sold, o) {
+    for (const c of sold) {
+      if (c.done) continue;
+      const { stillOpen } = await switchGiftCard(c.id, { active: false, reason: `Refund of ${refOf(o)}` });
+      if (stillOpen) {
+        const { paidMinor, unknownMinor } = stillOpen;
+        const ok = await confirmDialog({
+          title: "Refund anyway?", confirmLabel: "Refund anyway", danger: true,
+          message: [
+            `The gift card ending ${c.last4} is off.`,
+            paidMinor > 0 && `But ${moneyOf(paidMinor, c.currency)} of it was just spent on another order, which will show up in a moment.`,
+            unknownMinor > 0 && `But we could not check a checkout that uses ${moneyOf(unknownMinor, c.currency)} of it, so that may still be spent. You can wait a few minutes and try again.`,
+            "If you refund now, you may give that money away twice.",
+          ].filter(Boolean).join(" "),
+        });
+        if (!ok) return false;
+      }
+      c.done = true;
+    }
+    return true;
+  }
+
+  async function putBack(v, note) {
+    const body = { amountMinor: v.gift, note };
+    try { return await refundToGiftCard(id, body); } catch (e) {
+      if (e.code !== "needs_confirmation") throw e;
+      const ok = await confirmDialog({ title: "Put the money back on the gift card?", message: `${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`, confirmLabel: "Put it back", danger: true });
+      if (!ok) throw new Error(`The gift card part was not put back.${v.card > 0 ? " The card payment was refunded." : ""}`);
+      return refundToGiftCard(id, { ...body, confirm: true });
+    }
+  }
 
   function refundModal(o) {
     const refundable = data.refunds && !data.refunds.canRefund ? 0 : data.refunds ? data.refunds.refundableMinor : remainingRefundable(o);
@@ -178,6 +211,7 @@ route("/orders/:id", async (ctx) => {
     // A refund of everything left suggests that the items come back too.
     if (choice) for (const el of [amount, back]) el.addEventListener("input", () => { const v = validateSplitRefund(refundable > 0 ? amount.value : "", gift > 0 ? back.value : "", refundable, gift); choice.suggest(restockByDefault(o, v.ok && v.card === refundable && v.gift === gift)); });
     const sold = openSold();
+    const inCheckout = sold.reduce((n, c) => n + (c.heldMinor || 0), 0);
     // On from the start when gift cards are all this order was; otherwise the refund may well be for something else.
     let off = sold.length > 0 && data.items.every((i) => i.giftCard);
     formModal({
@@ -190,6 +224,7 @@ route("/orders/:id", async (ctx) => {
           : `Up to ${moneyOf(refundable, o.currency)} can still be refunded to the original payment method. A refund cannot be undone. It does not cancel the order or change its fulfilment status.`),
         sold.length > 0 && h("div", { class: "callout warn" }, icon("alert", 16), h("div", null,
           `This order sold ${sold.length === 1 ? "a gift card" : `${sold.length} gift cards`} with ${moneyOf(sold.reduce((n, c) => n + c.balanceMinor, 0), o.currency)} left to spend.`,
+          inCheckout > 0 && ` ${moneyOf(inCheckout, o.currency)} of it is in a checkout that is open right now. Switching the card off closes that checkout.`,
           h("div", { style: { marginTop: "8px" } }, checkbox(off, (v) => { off = v; }, sold.length === 1 ? "Switch the gift card off" : "Switch the gift cards off")))),
         (refundable > 0 || gift === 0) && field(gift > 0 ? `Back to their card (${o.currency})` : `Amount (${o.currency})`, amount, { id: "rf-amount", required: gift === 0, hint: gift > 0 ? `Up to ${moneyOf(refundable, o.currency)}. This cannot be undone.` : "Leave as is to refund everything that is left." }),
         gift > 0 && field(`Back on the gift card (${o.currency})`, back, { id: "rf-gift", hint: `Up to ${moneyOf(gift, o.currency)}. They can spend it again right away.` }),
@@ -203,9 +238,9 @@ route("/orders/:id", async (ctx) => {
         const text = note.value.trim() || undefined;
         try {
           // The gift card first, so it cannot be spent while the money is on its way back.
-          if (off) for (const c of sold) if (c.active) { await switchGiftCard(c.id, { active: false, reason: `Refund of ${refOf(o)}` }); c.active = false; }
+          if (off && !(await switchOff(sold, o))) throw new Error("Nothing was refunded. The gift card is off.");
           if (v.card > 0) { await createRefund(id, { amountMinor: v.card, reason: reason.value, note: text }); amount.value = ""; }
-          if (v.gift > 0) await refundToGiftCard(id, { amountMinor: v.gift, note: text });
+          if (v.gift > 0) await putBack(v, text);
         } catch (e) {
           throw new Error(REFUND_ERRORS[e.code] || e.message);
         }
@@ -291,7 +326,7 @@ route("/orders/:id", async (ctx) => {
     return h("section", { class: "pn", "aria-labelledby": "gc-h" },
       h("div", { class: "pn-h" }, h("h2", { class: "ph2", id: "gc-h" }, "Gift cards")),
       used.length > 0 && h("ul", { class: "notes", "aria-label": "Paid with" }, used.map((c) => row(c, `Paid ${moneyOf(c.amountMinor, c.currency)}${c.refundedMinor > 0 ? `, ${moneyOf(c.refundedMinor, c.currency)} put back` : ""}`))),
-      sold.length > 0 && h("ul", { class: "notes", "aria-label": "Sold with this order" }, sold.map((c) => row(c, `Sold for ${moneyOf(c.initialMinor, c.currency)}, ${moneyOf(c.balanceMinor, c.currency)} left`))),
+      sold.length > 0 && h("ul", { class: "notes", "aria-label": "Sold with this order" }, sold.map((c) => row(c, `Sold for ${moneyOf(c.initialMinor, c.currency)}, ${moneyOf(c.balanceMinor, c.currency)} left${(c.spentOn || []).length > 0 ? `. Paid for ${c.spentOn.map((x) => `order ${x.number}`).join(", ")}` : ""}`))),
       sold.length > 0 && h("p", { class: "hint mu" }, "The customer has the codes on their order page and in the confirmation email."));
   }
 

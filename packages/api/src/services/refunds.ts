@@ -5,7 +5,7 @@ import { ServiceError } from "../errors.ts";
 import type { StripeEvent } from "../stripe/webhook.ts";
 import { Actor, auditStatement, newId, notFound } from "./audit.ts";
 import { STRIPE_API_BASE, STRIPE_API_VERSION } from "./checkout.ts";
-import { openSoldCards } from "./gift-cards.ts";
+import { soldCardsNote } from "./gift-cards.ts";
 import { minorToDecimal } from "./customers-orders.ts";
 
 // Refunds through Stripe's Refunds API with plain `fetch` (no SDK).
@@ -337,7 +337,7 @@ export async function handleChargeRefunded(event: StripeEvent, env: Env): Promis
   statements.push(syncOrderStatement(env, order.id, "max", Math.min(refunded, order.total_minor)));
   if (refunded > order.refunded_minor) {
     // Money of a sold gift card went back while the card can still be spent. Refunds made in this admin ask about it before they start.
-    const open = (await env.DB.prepare("SELECT 1 AS ok FROM refunds WHERE brand_id = ? AND order_id = ? AND status = 'pending' AND stripe_refund_id IS NULL LIMIT 1").bind(brandId, order.id).first()) ? "" : await openSoldCards(env, order.id);
+    const open = (await env.DB.prepare("SELECT 1 AS ok FROM refunds WHERE brand_id = ? AND order_id = ? AND status = 'pending' AND stripe_refund_id IS NULL LIMIT 1").bind(brandId, order.id).first()) ? "" : await soldCardsNote(env, order.id);
     if (open) statements.push(reviewStatement(env, order.id, open));
     statements.push(
       env.DB.prepare("INSERT INTO order_events (id, order_id, brand_id, type, message, actor) VALUES (?, ?, ?, 'refund_synced', ?, 'stripe')").bind(
@@ -361,7 +361,7 @@ export async function handleDisputeCreated(event: StripeEvent, env: Env): Promis
   const amount = int(dispute["amount"]);
   const dueBy = int((dispute["evidence_details"] as { due_by?: unknown } | undefined)?.due_by);
   const due = dueBy ? new Date(dueBy * 1000).toISOString().slice(0, 10) : null;
-  const sold = await openSoldCards(env, order.id);
+  const sold = await soldCardsNote(env, order.id);
   const text = `Dispute opened (${reason})${amount !== null ? `, ${minorToDecimal(amount, order.currency)} ${order.currency}` : ""}${due ? `; evidence due ${due}` : ""}. Respond in the Stripe Dashboard.${sold ? ` ${sold}` : ""}`;
   return [
     env.DB.prepare(

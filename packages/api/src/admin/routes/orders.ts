@@ -20,7 +20,7 @@ export const orderRoutes: AdminRoute[] = [
       });
     },
   },
-  { method: "GET", path: "/api/admin/orders/:id", handler: (r) => getOrder(r.env, r.params["id"]!) },
+  { method: "GET", path: "/api/admin/orders/:id", handler: (r) => getOrder(r.env, r.params["id"]!, { owner: r.user.role === "owner" }) },
   {
     method: "POST",
     path: "/api/admin/orders/:id/transition",

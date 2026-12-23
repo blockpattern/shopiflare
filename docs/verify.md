@@ -13,7 +13,8 @@ Checked on 2026-11-30 against docs.stripe.com (webhooks, Checkout Session create
       object are possible (so we dedupe on event id AND on `orders.stripe_session_id`).
 - [x] Event names `checkout.session.completed` and `checkout.session.async_payment_succeeded` (fulfillment guide). The guide
       recommends fulfilling on both and checking `payment_status != 'unpaid'`; the handler does this.
-- [ ] Event names `checkout.session.async_payment_failed`, `charge.refunded`, `charge.dispute.created` (the event types page was not read).
+- [x] Event name `checkout.session.async_payment_failed` (docs.stripe.com/checkout/fulfillment, copy of 2026-12-13, read 2026-12-24).
+- [ ] Event names `charge.refunded`, `charge.dispute.created` (the event types page was not read).
 - [x] Checkout Session create parameters used (`mode`, `line_items[].price_data`, `quantity`, `shipping_address_collection`,
       `return_url` with `{CHECKOUT_SESSION_ID}` (embedded form; was `success_url`/`cancel_url` for the hosted page), `ui_mode=form`, `client_reference_id`, `expires_at`, `metadata`, `adaptive_pricing.enabled`).
       Metadata limits: 50 keys, 40-char keys, 500-char values, no square brackets in keys. At most 100 line items in payment mode.

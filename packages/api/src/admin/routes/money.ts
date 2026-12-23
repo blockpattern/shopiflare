@@ -15,7 +15,7 @@ export const moneyRoutes: AdminRoute[] = [
   // A POST, so the code a customer reads out is in no address, history or log.
   { method: "POST", path: "/api/admin/gift-cards/find", async handler(r) { return findGiftCard(r.env, await r.body()); } },
   { method: "GET", path: "/api/admin/gift-cards/:id", handler: (r) => getGiftCard(r.env, r.params["id"]!) },
-  { method: "PATCH", path: "/api/admin/gift-cards/:id", role: "owner", async handler(r) { return setGiftCardActive(r.env, { ...(await r.body()), actor: r.user.email, id: r.params["id"] }); } },
+  { method: "PATCH", path: "/api/admin/gift-cards/:id", role: "owner", async handler(r) { return setGiftCardActive(r.env, { ...(await r.body()), actor: r.user.email, id: r.params["id"] }, r.fetchImpl ? { fetchImpl: r.fetchImpl } : {}); } },
   { method: "POST", path: "/api/admin/gift-cards/:id/adjust", role: "owner", async handler(r) { return adjustGiftCard(r.env, { ...(await r.body()), actor: r.user.email, id: r.params["id"] }); } },
   { method: "POST", path: "/api/admin/gift-cards/:id/send", role: "owner", async handler(r) { return sendGiftCard(r.env, { ...(await r.body()), actor: r.user.email, id: r.params["id"] }); } },
   { method: "POST", path: "/api/admin/orders/:id/gift-card-refund", role: "owner", async handler(r) { return refundToGiftCards(r.env, { ...(await r.body()), actor: r.user.email, orderId: r.params["id"] }); } },

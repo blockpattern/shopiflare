@@ -37,7 +37,7 @@ function header(ctx: SiteContext): string {
 <nav class="hdr__nav" aria-label="Main">${ctx.nav.header.map((l) => link(l)).join("")}</nav>
 <div class="hdr__tools">${ctx.account ? `<a class="acct" href="${esc(href(ctx.account.url))}">${esc(ctx.account.label)}</a>` : ""}${currencySwitch(ctx)}
 <a class="cart-btn" href="/checkout" data-sf-cart-open aria-haspopup="dialog" aria-label="Cart, 0 items">${icons.bag}<span class="cart-btn__t">Cart</span><span class="cart-btn__n" data-sf-cart-count>0</span></a>
-<details class="menu menu--nav" data-sf-menu><summary>${icons.menu}<span class="menu__t">Menu</span></summary><nav class="menu__panel" aria-label="Menu">${[...ctx.nav.header, ...(ctx.account ? [ctx.account] : [])].map((l) => link(l)).join("")}</nav></details>
+<details class="menu menu--nav" data-sf-menu><summary aria-label="Menu">${icons.menu}<span class="menu__t">Menu</span></summary><nav class="menu__panel" aria-label="Menu">${[...ctx.nav.header, ...(ctx.account ? [ctx.account] : [])].map((l) => link(l)).join("")}</nav></details>
 </div></div></header>`;
 }
 

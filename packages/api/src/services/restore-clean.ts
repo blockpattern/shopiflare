@@ -162,7 +162,8 @@ const CLEAN: Record<string, Clean> = {
     list(r, fix, "collection_ids_json", text);
   },
   discount_uses(r) { amount(r, "amount_minor"); },
-  gift_cards(r) { amount(r, "initial_minor"); amount(r, "balance_minor"); if (!CURRENCY.test(String(r["currency"])) || Number(r["balance_minor"]) > Number(r["initial_minor"])) drop(); },
+  // The balance may be above the first amount: the owner can put money on a card.
+  gift_cards(r) { amount(r, "initial_minor"); amount(r, "balance_minor"); if (!CURRENCY.test(String(r["currency"]))) drop(); },
   gift_card_entries(r) { amount(r, "balance_minor"); },
   contact_messages(r) { oneOf(r, "status", MESSAGE_STATUSES); },
   email_signups(r) { if (!EMAIL.test(String(r["email"]))) drop(); },

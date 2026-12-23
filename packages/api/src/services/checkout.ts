@@ -6,7 +6,6 @@ import { type CartLine, MAX_CART_LINES, MAX_CODES, encodeCartMetadata, isValidVa
 import { type CustomerAddress, checkoutCustomer } from "./accounts.ts";
 import { startCodes } from "./checkout-codes.ts";
 import { loadMaxQtyPerLine } from "./settings.ts";
-import { RULES, clientAddress, hitRateLimit } from "./storefront-ratelimit.ts";
 import { STOCK_COLUMNS, type StockRow, sellable } from "./stock.ts";
 
 // Creates a Stripe Checkout Session for a cart, shown inside /checkout as Stripe's embedded form (ui_mode `form`). Prices are read from `variant_prices` in the requested
@@ -118,7 +117,6 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   const parsed = InputSchema.safeParse(rawInput);
   if (!parsed.success) throw new CheckoutError("invalid_cart", 400, "invalid cart");
   const { currency } = parsed.data;
-  if (parsed.data.codes?.length && deps.request && !(await hitRateLimit(env, RULES.codes, clientAddress(deps.request))).allowed) throw new CheckoutError("rate_limited", 429, "too many tries");
 
   // Merge duplicate lines so one variant appears once, then re-apply the per-line cap.
   const quantities = new Map<string, number>();
@@ -220,7 +218,7 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   // Only a whole one: Stripe's `contacts` have a name and a postcode.
   const contact = posted && customer?.address && customer.name && customer.address.postalCode && countries.includes(customer.address.country) ? stripeContact(customer.name, customer.address) : null;
   const codes = await startCodes(env, {
-    codes: parsed.data.codes ?? [], currency, lines: lines.map((l) => ({ variantId: l.variantId, totalMinor: l.unitMinor * l.quantity })), nowMs: now * 1000, expiresAt: now + SESSION_LIFETIME_SECONDS,
+    codes: parsed.data.codes ?? [], currency, lines: lines.map((l) => ({ variantId: l.variantId, totalMinor: l.unitMinor * l.quantity })), request: deps.request, nowMs: now * 1000, expiresAt: now + SESSION_LIFETIME_SECONDS,
     replaces: parsed.data.replaces ?? null, checkoutId: parsed.data.replaces ?? null, customerEmail: customer?.email ?? deps.customerEmail ?? null, ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
   });
   codes?.addTo(body);

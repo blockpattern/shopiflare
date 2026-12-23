@@ -127,17 +127,6 @@ export function normalizeEmail(raw: unknown): string | null {
   return parsed.success && /^[\x21-\x7e]+$/.test(parsed.data) ? parsed.data.toLowerCase() : null;
 }
 
-/** One home or office line has a whole /64 of IPv6 addresses, so that is what is counted. */
-export function visitorNetwork(request: Request): string {
-  const ip = clientAddress(request).toLowerCase();
-  if (!ip.includes(":") || ip.includes(".")) return ip;
-  const [head = "", tail] = ip.split("::");
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  const all = tail === undefined ? left : [...left, ...Array.from({ length: Math.max(0, 8 - left.length - right.length) }, () => "0"), ...right];
-  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Asking for a code
 
@@ -164,7 +153,7 @@ export async function askForCode(env: Env, request: Request, input: { email: unk
   const share = await dailyShare(env, now);
   // Stops at the first rule that refuses, so a refused request does not count for the day.
   for (const rule of perVisitor(share.cap).slice(0, terminal ? 1 : 2)) {
-    const r = await hitRateLimit(env, rule, visitorNetwork(request), now * 1000);
+    const r = await hitRateLimit(env, rule, clientAddress(request), now * 1000);
     if (!r.allowed) return { kind: "slow_down", retryAfterSeconds: r.retryAfterSeconds };
   }
   // Before anything that depends on the address: when the store has nothing left, everybody hears the same.
@@ -253,7 +242,7 @@ export type TryResult =
 
 export async function tryCode(env: Env, request: Request, typed: unknown, deps: AccountDeps = {}): Promise<TryResult> {
   const now = seconds(deps);
-  const limit = await hitRateLimit(env, TRIES_PER_VISITOR, visitorNetwork(request), now * 1000);
+  const limit = await hitRateLimit(env, TRIES_PER_VISITOR, clientAddress(request), now * 1000);
   if (!limit.allowed) return { kind: "slow_down", retryAfterSeconds: limit.retryAfterSeconds };
   const browser = readCookie(request, "signin");
   if (!browser) return { kind: "gone" };

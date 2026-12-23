@@ -141,13 +141,16 @@ Days are in the store's time zone. `state`, `uses`, `held` (in checkouts that ar
 - `POST /gift-cards/find` `{ "code" }` -> `{ "id" }` or 404. A POST, so the code is in no address or log.
 - `POST /gift-cards` (owner) `{ "currency", "amountMinor", "recipientEmail"?, "message"?, "reason"? }` -> `{ "card", "entries", "code": "ABCD-EFGH-JKMN-PQRS", "email": { "status", "error"? } | null }`. `409 email_not_configured`.
 - `GET /gift-cards/:id` -> `{ "card": Card, "entries": [{ "kind", "amountMinor", "balanceMinor", "order", "reason", "actor", "createdAt" }] }`, newest first. `kind`: `issued`, `used`, `refund`, `adjust`, `off`, `on`, `sent`.
-- `PATCH /gift-cards/:id` (owner) `{ "active", "reason"? }`. `POST /gift-cards/:id/send` (owner) `{ "email" }`.
+- `PATCH /gift-cards/:id` (owner) `{ "active", "reason"? }`. Switching off closes the checkouts that hold the card; the answer has `stillOpen: { paidMinor, unknownMinor }` when some of
+  its money may still be spent (paid a moment ago, or Stripe could not say). Sending `active: false` again looks again. `POST /gift-cards/:id/send` (owner) `{ "email" }`.
 - `POST /gift-cards/:id/adjust` (owner) `{ "amountMinor": -500, "reason" }`. `409 not_enough` (`availableMinor`): more than is on the card, or it is in an open checkout.
-- `POST /orders/:id/gift-card-refund` (owner) `{ "amountMinor"?, "note"? }` -> `{ "amountMinor", "order": { giftCardRefundedMinor, giftCardRefundableMinor, paymentStatus } }`. `409 fully_refunded`, `amount_exceeds_refundable`, `refund_in_progress`.
+- `POST /orders/:id/gift-card-refund` (owner) `{ "amountMinor"?, "note"?, "confirm"? }` -> `{ "amountMinor", "order": { giftCardRefundedMinor, giftCardRefundableMinor, paymentStatus } }`. `409 fully_refunded`, `amount_exceeds_refundable`, `refund_in_progress`,
+  or `needs_confirmation` (`last4`, `orderNumber`, `paymentStatus`) when the order that bought the card was refunded or is disputed: ask, then send `confirm: true`.
 ```
 Card = { "id", "last4", "currency", "initialMinor", "balanceMinor", "heldMinor", "active", "recipientEmail", "message", "order": { "id", "reference" } | null, "createdBy", "createdAt" }
 ```
-`GET /orders/:id` has `giftCards: { used: [{ id, last4, currency, active, amountMinor, refundedMinor }], sold: [{ id, last4, currency, initialMinor, balanceMinor, active }] }` when the order paid with one or bought one.
+`GET /orders/:id` has `giftCards: { used: [{ id, last4, currency, active, amountMinor, refundedMinor }], sold: [{ id, last4, currency, initialMinor, balanceMinor, active, heldMinor, spentOn: [{ id, number }] }] }` when the order paid with one or bought one.
+Staff get `public_token` and `stripe_session_id` as `null` on an order that sold gift cards, because they open the page with the codes.
 Products take `giftCard: true` (also in `GET /products/:id`); it sets `requiresShipping` to false.
 
 ### Files of an order (digital products)
@@ -244,7 +247,7 @@ Informational: prices stay tax-inclusive and no Stripe Tax is used; this drives 
 -> `{ "emails": { "sendingConfigured": false, "templates": {...} }, "note": "Templates are stored; sending email is not implemented yet." }`
 ### `GET /api/admin/settings/status`
 `{ "stripe": { "secretKey": "set" | "missing", "mode": "test" | "live" | "unknown", "webhookSecret": "set" | "missing", "webhookUrl": "https://<domain>/api/stripe/webhook",
-   "events": ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "charge.dispute.created", "refund.failed", "checkout.session.expired"], "lastEvent": {...} | null },
+   "events": ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "charge.refunded", "charge.dispute.created", "refund.failed", "checkout.session.expired"], "lastEvent": {...} | null },
   "access": { "configured": true, "hostname": "admin.example.com", "devBypass": false },
   "media": { "bound": true, "baseUrl": null }, "environment": "production" | null }`. Secrets are never returned.
 

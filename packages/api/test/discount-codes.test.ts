@@ -163,7 +163,7 @@ describe("what a code allows", () => {
     await make({ kind: "amount", percentBp: null, amounts: { AUD: 19950 } });
     const c = (await quote(["WELCOME10"])).codes!;
     expect(c).toMatchObject({ applied: [], discountMinor: 0, totalMinor: 19999 });
-    expect(c.problems[0]!.message).toContain("A$0.49 to pay, and card payments start at A$1.20");
+    expect(c.problems[0]!.message).toContain("the smallest card payment we can take is A$1.20");
   });
   it("a price is read again at the checkout: what the browser saw does not matter", async () => {
     await make();
@@ -357,6 +357,7 @@ describe("in public", () => {
   });
   it("trying codes in bulk is stopped; plain prices are not counted", async () => {
     const h = makeHarness();
+    h.db.raw.exec("UPDATE products SET status = 'active'"); // codes are looked at only for things that can be bought
     const ask = (codes?: string[]) => h.json("/api/cart/quote", { currency: "USD", items: [{ variantId: "var_go_max", quantity: 1 }], ...(codes ? { codes } : {}) });
     for (let i = 0; i < 40; i++) expect((await ask([`GUESS${i}`]))!.status).toBe(200);
     expect((await ask(["GUESS"]))!.status).toBe(429);
