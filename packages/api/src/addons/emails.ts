@@ -52,12 +52,12 @@ export function queueAddonEmail(env: Env, input: { addonId: string; ref: string;
 
 export async function emailAllowance(env: Env, nowMs = Date.now()): Promise<{ configured: boolean; dailyLimit: number; sentToday: number; /** How many `consent` emails one add-on may queue in 24 hours. */ consentADay: number }> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
-  const rows = (await env.DB.prepare("SELECT key, value FROM addon_state WHERE brand_id = ? AND addon_id = ? AND key IN ('email_daily_limit', 'email_sent')").bind(getBrandId(env), CORE).all<{ key: string; value: string }>()).results;
-  const accounts = await env.DB.prepare("SELECT value_json FROM content_blocks WHERE brand_id = ? AND key = ?").bind(getBrandId(env), ACCOUNTS_KEY).first<{ value_json: string }>();
+  // One query for both, because an add-on's hour has few to spend.
+  const rows = (await env.DB.prepare("SELECT key, value FROM addon_state WHERE brand_id = ?1 AND addon_id = ?2 AND key IN ('email_daily_limit', 'email_sent') UNION ALL SELECT key, value_json FROM content_blocks WHERE brand_id = ?1 AND key = ?3").bind(getBrandId(env), CORE, ACCOUNTS_KEY).all<{ key: string; value: string }>()).results;
   const read = (k: string): any => { const r = rows.find((x) => x.key === k); return r ? JSON.parse(r.value) : null; };
   const sent = read("email_sent") as { day: string; n: number } | null;
   const saved = (read("email_daily_limit") as number | null) ?? DEFAULT_DAILY_LIMIT;
-  const codes = parseAccountSettings(accounts?.value_json);
+  const codes = parseAccountSettings(rows.find((x) => x.key === ACCOUNTS_KEY)?.value);
   const dailyLimit = saved <= DEFAULT_DAILY_LIMIT && codes.enabled ? Math.min(saved, Math.max(0, DEFAULT_DAILY_LIMIT - codes.dailyEmails)) : saved;
   return { configured: emailConfigured(env), dailyLimit, sentToday: sent?.day === day ? sent.n : 0, consentADay: Math.max(1, Math.floor(dailyLimit / CONSENT_SHARE)) };
 }
