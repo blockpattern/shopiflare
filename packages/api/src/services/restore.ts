@@ -6,7 +6,7 @@ import { ServiceError } from "../errors.ts";
 import { Actor, auditStatement, bumpVersionStatement, loadBrand, safeJson } from "./audit.ts";
 import { type Column, type Manifest, ManifestSchema, SCHEMA_VERSION, columnsOf, sha256, storedManifest, storedPartText } from "./backup-store.ts";
 import { type Notes, cleanRow, typeProblem } from "./restore-clean.ts";
-import { type Plan, type TableChange, bindNames, duplicateQueries, previewQueries, restoreStatements, snapshotColumns, snapshotTables } from "./restore-sql.ts";
+import { COUNT_AGAIN, type Plan, type TableChange, bindNames, duplicateQueries, extraQueries, previewQueries, restoreStatements, snapshotColumns, snapshotTables } from "./restore-sql.ts";
 import { BRAND_SETTINGS, DESIGN_BLOCKS, PRODUCT_BLOCKS, RESTORE_GROUPS, type RestoreGroup, SECRET_COLUMNS, SETTINGS_BLOCKS, restoreRules } from "./restore-tables.ts";
 
 // Bringing a backup back, in steps the browser drives:
@@ -41,7 +41,15 @@ export interface Preview {
   groups: { id: RestoreGroup; tables: TableChange[]; changes: number; writes: number }[];
   /** Fields of the store's settings that would change. */
   settings: { field: string; from: string | number | null; to: string | number | null }[];
+  /** Products that can be bought again, and variants that go from sold out to in stock. */
   backOnSale: number;
+  backInStock: number;
+  /** Gift cards that come back, with what is on them. */
+  giftCards: { currency: string; count: number; totalMinor: number }[];
+  /** Orders the store has, of which the backup knows more (a refund, a parcel). They are not changed. */
+  differentOrders: { count: number; numbers: number[] };
+  /** Counted variants on orders that come back: the counts stay, so they need a look. */
+  stockSold: number;
   cleaned: number;
   dropped: number;
   /** Tables, columns and settings in the backup that this version does not know. */
@@ -322,6 +330,7 @@ export async function checkRestore(env: Env, id: string, addonTables: readonly s
     same.push(change);
     byGroup.set(side.group, same);
   }
+  const more = extraQueries(env, plan);
   const extra = await env.DB.batch<Record<string, number | string | null>>([
     bindNames(backOnSaleSql(tables), env, plan),
     env.DB.prepare("SELECT rows FROM restore_chunks WHERE job_id = ? AND kind = 'note'").bind(id),
@@ -330,7 +339,9 @@ export async function checkRestore(env: Env, id: string, addonTables: readonly s
     env.DB.prepare(`SELECT json_extract(e.value, '$[${Math.max(0, tables.get("content_blocks")?.indexOf("key") ?? 0)}]') AS k FROM restore_chunks c, json_each(c.rows) e WHERE c.job_id = ? AND c.kind = 'in' AND c.tbl = 'content_blocks' LIMIT 500`).bind(id),
     env.DB.prepare("SELECT rows FROM restore_chunks WHERE job_id = ? AND kind = 'in' AND tbl = 'brands' LIMIT 1").bind(id),
     env.DB.prepare(`SELECT ${BRAND_SETTINGS.join(", ")} FROM brands WHERE id = ?`).bind(getBrandId(env)),
+    more.cards, more.different, more.backInStock, more.sold,
   ]);
+  const [cards, different, backInStock, sold] = extra.slice(7).map((r) => r.results as Record<string, number | string>[]) as [Record<string, number | string>[], Record<string, number | string>[], Record<string, number | string>[], Record<string, number | string>[]];
   const notes = extra[1]!.results.map((r) => JSON.parse(String(r["rows"])) as Notes & { unknown: string[] });
   const knownTables = new Set(Object.keys(m.tables).filter((t) => live.has(t)));
   const blocks: readonly string[] = [...DESIGN_BLOCKS, ...SETTINGS_BLOCKS, ...PRODUCT_BLOCKS, "settings.backups"];
@@ -352,6 +363,10 @@ export async function checkRestore(env: Env, id: string, addonTables: readonly s
     }),
     settings,
     backOnSale: Number(extra[0]!.results[0]?.["n"] ?? 0),
+    backInStock: Number(backInStock[0]?.["n"] ?? 0),
+    giftCards: cards.map((c) => ({ currency: String(c["currency"]), count: Number(c["n"]), totalMinor: Number(c["total"]) })),
+    differentOrders: { count: Number(different[0]?.["n"] ?? 0), numbers: different.map((o) => Number(o["number"])) },
+    stockSold: Number(sold[0]?.["n"] ?? 0),
     cleaned: notes.reduce((n, x) => n + x.cleaned, 0),
     dropped: notes.reduce((n, x) => n + x.dropped, 0),
     unknown: [...unknown].slice(0, 20),
@@ -375,7 +390,7 @@ const ApplyInput = z
   .strict();
 
 export interface RestoreResult extends RestoreView {
-  after: { /** Variants on sale without a price in a currency the store sells in. */ noPrice: number; /** Digital products that came back as a draft: their files are gone. */ noFiles: number };
+  after: { /** Variants on sale without a price in a currency the store sells in. */ noPrice: number; /** Digital products that came back as a draft: their files are gone. */ noFiles: number; /** Counted variants on orders that came back, and how many were sold. */ countAgain: { name: string; sold: number }[] };
 }
 
 const squash = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -395,6 +410,8 @@ async function runAll(env: Env, id: string, statements: D1PreparedStatement[], t
     // The answer can get lost after the work was done. The job says which it was.
     const now = await env.DB.prepare("SELECT status FROM restore_jobs WHERE id = ?").bind(id).first<{ status: Status }>().catch(() => null);
     if (now?.status === to) return;
+    // Not reached at all: it may have been done.
+    if (!now) throw new ServiceError("restore_unknown", "We could not check whether it was done. Reload this page to see.", 503);
     console.error("restore: nothing was changed", err);
     const message = err instanceof Error ? err.message : "";
     if (/NOT NULL constraint failed: restore_jobs\.status/i.test(message)) throw new ServiceError("restore_state", "This restore has moved on. Reload the page.", 409);
@@ -436,7 +453,7 @@ export async function applyRestore(env: Env, id: string, raw: unknown, addonTabl
 async function result(env: Env, id: string, addonTables: readonly string[]): Promise<RestoreResult> {
   const v = await view(env, await loadJob(env, id), addonTables);
   const brandId = getBrandId(env);
-  const [price, files] = await env.DB.batch<{ n: number }>([
+  const [price, files, again] = await env.DB.batch<{ n: number; name: string; sold: number }>([
     env.DB.prepare(
       "SELECT COUNT(DISTINCT v.id) AS n FROM product_variants v JOIN products p ON p.id = v.product_id AND p.status = 'active' JOIN brand_currencies c ON c.brand_id = v.brand_id AND c.enabled = 1 " +
         "LEFT JOIN variant_prices pr ON pr.variant_id = v.id AND pr.currency = c.currency WHERE v.brand_id = ? AND pr.variant_id IS NULL",
@@ -444,8 +461,9 @@ async function result(env: Env, id: string, addonTables: readonly string[]): Pro
     env.DB.prepare(
       "SELECT COUNT(*) AS n FROM products p WHERE p.brand_id = ? AND p.requires_shipping = 0 AND p.status = 'draft' AND p.id IN (SELECT e.value FROM restore_chunks c, json_each(c.rows) e WHERE c.job_id = ? AND c.kind = 'added' AND c.tbl = 'products')",
     ).bind(brandId, id),
+    env.DB.prepare(COUNT_AGAIN).bind(id),
   ]);
-  return { ...v, after: { noPrice: price!.results[0]!.n, noFiles: files!.results[0]!.n } };
+  return { ...v, after: { noPrice: price!.results[0]!.n, noFiles: files!.results[0]!.n, countAgain: again!.results.map((r) => ({ name: r.name, sold: r.sold })) } };
 }
 
 export async function undoRestore(env: Env, rawActor: unknown, id: string, addonTables: readonly string[]): Promise<{ ok: true }> {

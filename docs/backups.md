@@ -11,7 +11,7 @@ Two ways back:
 
 **Back up now** makes one backup of the database. With a private R2 bucket it is kept there and can be downloaded, restored or deleted from the list. Without
 one it is a file that downloads. **Every week** makes one by itself (off until you turn it on) and keeps the last few. It needs the store's hourly cron, which new
-stores have.
+stores have. It is made in parts, one each hour, and shows as "In progress" until it is done. After three failures, or a day without getting further, it starts again.
 
 **What is in it:** products, prices, design, pages, menus, settings, orders, customers' messages and sign-ups, staff and the activity log, and the tables of add-ons.
 **What is not:** pictures, videos and files you sell. They stay in R2. So are secrets, which are in Cloudflare. A restore names the pictures that are gone.
@@ -28,12 +28,12 @@ public address, under `backups/`, which the store never serves.
 
 | Group | What happens |
 |---|---|
-| Products and prices | As it was. Products added since are archived, not deleted: orders can point at them. A newer variant is removed, or sold out if it was ordered |
+| Products and prices | As it was. Products added since are archived, not deleted: orders can point at them. A newer variant is removed, or sold out if it was ordered. **Stock counts stay as they are now.** Discount codes come back as they were, but one that is off now stays off, and how often each was used stays |
 | Design, pages and menus | As it was. Pages added since are unpublished |
 | Settings | As it was: store details, currencies, countries, tax, checkout and download limits, email texts. Currencies added since are switched off |
-| Orders and customers | Only what is missing is added. Orders, refunds, messages and sign-ups that are there are never changed. An order whose number is taken gets the next free one, and a note with its old number |
+| Orders and customers | Only what is missing is added. Orders, refunds, messages and sign-ups that are there are never changed. An order whose number is taken gets the next free one, and a note with its old number. A gift card that is missing comes back with what was on it |
 
-Never brought back: staff, the store's web address and order prefix, the Google connection, the activity log, files you sell, and what add-ons keep, unless the
+Never brought back: the stock counts you have now (a variant that was deleted does come back with its count), staff, the store's web address and order prefix, the Google connection, the activity log, files you sell, and what add-ons keep, unless the
 add-on says it is safe. A digital product that was deleted comes back as a draft, because its files are gone. No emails are sent for orders that come back.
 Messages and sign-ups you deleted since the backup do come back with that group. Unsubscribed people stay unsubscribed.
 
@@ -41,8 +41,13 @@ Messages and sign-ups you deleted since the backup do come back with that group.
 - The checkout stays open. The change is one database transaction, so a shopper sees the old price or the new one, never something in between. A payment that was
   already started keeps its price.
 - A closed tab or a lost connection does no harm. Before the change nothing has happened, and the page offers to go on. The change itself happens completely or not at all.
+- **Orders that come back bring their money with them.** What such an order paid with a gift card that you still have comes off that card again, and its discount code counts as
+  used. When less is left on the card, the card goes to zero and the order is marked for review.
+- **Stock is not touched by them.** The counts stay, and the result lists what was sold on those orders: count those again. Cancelling such an order puts nothing back by itself.
+- An order that is there and of which the backup knows more (a refund, a parcel) is named and not changed. Check it before you send or refund.
+- A product that becomes a digital one is no longer counted.
 - Undo goes back to the moment before the restore for the groups that were restored. Edits made there since are lost. Orders that came back are taken out again, except
-  the ones that were worked on since.
+  the ones that were worked on since. A gift card that came back stays when it was used since, or is in use at a checkout. Discount codes you switched off since stay off.
 - Cloudflare's free plan allows 100,000 written rows a day. A changed row counts about one, a new row one more for each index. The page warns when a restore comes close.
   Putting every price right in a store with 3,000 variants and 15,000 prices, a third of them deleted, took about 33,000 (measured on local D1).
 - A backup from an older version works: what it does not know stays as it is. One from a newer version is refused: update first.
@@ -69,7 +74,8 @@ running at that moment is cut off. So:
 
 1. If the admin still works, make a backup first (**Back up now**) and download it.
 2. Go back in time.
-3. In the admin, restore that backup and choose only **Orders and customers**. The missing orders come back.
+3. In the admin, restore that backup and choose only **Orders and customers**. The missing orders come back, with what they took from gift cards. Then count the stock it
+   names, and look at the orders it says are different: refunds and parcels since that moment are only in Stripe and with your courier.
 
 Without such a backup, find the payments in the Stripe Dashboard. Stripe can send the events of the last days again (docs/verify.md, "Runbook").
 
@@ -102,7 +108,8 @@ gift_payments: [add("orders", { parent: { col: "order_id", table: "orders" } })]
 gift_holds: { never: "payments that were open at that moment" },
 ```
 
-- A **column** that must stay as it is now goes in `keep` (a stock count, a number of uses). What follows from it can be put right in `after`.
+- A **column** that must stay as it is now goes in `keep` (a stock count, a number of uses). What follows from it can be put right in `after`, and
+  `merge` decides a column from both values (a code that is off stays off).
 - A balance: `add`, with its entries as a child, so a card that exists keeps both. `staysIf` keeps it when a restore is undone and it was used since.
 - Sessions, codes, tokens, queues, "sent" marks and anything about who may sign in: `never`.
 - HTML, links, picture keys, JSON or amounts: add a rule to `restore-clean.ts`, the same as the admin's own when somebody saves it. The test asks for it.

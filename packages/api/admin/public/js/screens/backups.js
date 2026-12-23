@@ -6,7 +6,7 @@ import { dateTime } from "../lib/format.js";
 import { isOwner, state } from "../lib/state.js";
 import { asyncClick, badge, button, checkbox, confirmDialog, copyButton, emptyState, extLink, field, input, modal, select, table, toast } from "../lib/ui.js";
 import { notice } from "./ops-kit.js";
-import { GROUPS, KINDS, backupDate, count, fileName, fromPages, fromTables, groupLines, notes, patient, readFile, sizeText, writesWarning } from "./backups-model.js";
+import { GROUPS, KINDS, NEVER, backupDate, count, fileName, fromPages, fromTables, groupLines, notes, patient, readFile, sizeText, writesWarning } from "./backups-model.js";
 
 const BASE = "/api/admin/backup";
 const callout = (tone, ...children) => h("div", { class: `callout ${tone}`, role: tone === "bad" ? "alert" : "note" }, icon(tone === "ok" ? "check" : "alert", 16), h("div", { class: "grow" }, ...children));
@@ -115,7 +115,7 @@ export async function mountBackups(host, env) {
         h("div", { class: "row" }, button("Go on", { small: true, primary: true, onClick: () => goOn(waiting) }), button("Cancel the restore", { small: true, onClick: asyncClick(async () => { await api.del(`${BASE}/restores/${waiting.id}`); toast("Restore cancelled"); await reload(); }) }))),
       d.last && callout("info", h("b", null, `Restored on ${dateTime(d.last.appliedAt)}: `), `${d.last.groups.map((g) => GROUPS[g].label).join(", ")}, from the backup of ${backupDate(d.last)}.`,
         h("div", { class: "row" }, button("Undo this restore", { small: true, onClick: asyncClick(() => undo(d.last)) }),
-          button("Keep it", { small: true, onClick: asyncClick(async () => { if (await confirmDialog({ title: "Keep the store as it is now?", message: "The copy to go back to is deleted.", confirmLabel: "Keep it" })) { await api.del(`${BASE}/restores/${d.last.id}`); await reload(); } }) }))),
+          button("Keep it and remove Undo", { small: true, onClick: asyncClick(async () => { if (await confirmDialog({ title: "Keep the store as it is now?", message: "The copy to go back to is deleted.", confirmLabel: "Keep it and remove Undo" })) { await api.del(`${BASE}/restores/${d.last.id}`); await reload(); } }) }))),
       h("section", { class: "pn", "aria-labelledby": "bk-h" },
         h("h2", { class: "ph2", id: "bk-h" }, "Backups"),
         h("p", null, "A backup holds your products, design, settings, orders and customers."),
@@ -131,7 +131,7 @@ export async function mountBackups(host, env) {
 
   function list(d) {
     return table([
-      { label: "Date", render: (b) => h("span", null, dateTime(b.createdAt), !b.complete && h("span", null, " ", badge("Not finished", "y"))) },
+      { label: "Date", render: (b) => h("span", null, dateTime(b.createdAt), !b.complete && h("span", null, " ", badge(b.running ? "In progress" : "Not finished", b.running ? "bl" : "y"))) },
       { label: "Made by", render: (b) => KINDS[b.kind] || "You" },
       { label: "Holds", render: (b) => (b.products === null ? "–" : `${count(b.products, "products")}, ${count(b.orders, "orders")}`) },
       { label: "Size", align: "right", render: (b) => sizeText(b.bytes) },
@@ -194,7 +194,8 @@ function openRestore({ stored, file, job, reload, keeps }) {
     if (at) { at.tabIndex = -1; at.focus(); }
   };
   const close = button("Close", { onClick: () => dlg.close() });
-  const fail = (err, again) => show([h("h3", null, "This did not work"), callout("bad", err.message), h("p", { class: "mu" }, "Your store has not changed.")], [close, again && button("Try again", { primary: true, onClick: again })]);
+  /** `known`: whether it is certain that nothing changed. Only then it says so. */
+  const fail = (err, again, known = true) => show([h("h3", null, known ? "This did not work" : "We could not check"), callout("bad", known ? err.message : "We could not check. Reload this page to see whether it was done."), known && h("p", { class: "mu" }, "Your store has not changed.")], [close, again && button("Try again", { primary: true, onClick: again })]);
   load();
 
   async function load() {
@@ -255,10 +256,10 @@ function openRestore({ stored, file, job, reload, keeps }) {
         inp.setAttribute("aria-describedby", `bk-g-${g.id}`);
         return h("div", { class: `bk-group${g.changes ? "" : " off"}` }, box, h("div", { id: `bk-g-${g.id}` }, h("p", { class: "mu" }, GROUPS[g.id].what),
           lines.length ? h("ul", null, lines.map((l) => h("li", null, l))) : h("p", { class: "mu" }, "Same as now."),
-          g.id === "orders" && h("p", { class: "mu" }, "Only missing ones are added. The orders, refunds and messages you have now never change.")));
+          GROUPS[g.id].also && h("p", { class: "mu" }, GROUPS[g.id].also)));
       })),
       warn,
-      h("p", { class: "hint mu" }, "Never changed: staff, your web address, payments, Google, the activity log and files you sell."),
+      h("p", { class: "hint mu" }, NEVER),
     ], [button("Cancel", { onClick: cancel }), next]);
     update();
   }
@@ -276,7 +277,7 @@ function openRestore({ stored, file, job, reload, keeps }) {
     typed.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
     show([
       h("h3", null, "Bring this back?"),
-      h("ul", null, [...picked].map((g) => h("li", null, GROUPS[g].label))),
+      ...job.preview.groups.filter((g) => picked.has(g.id)).map((g) => h("div", null, h("b", null, GROUPS[g.id].label), h("ul", null, groupLines(g, job.preview).map((l) => h("li", null, l))))),
       h("p", null, "Your store stays open. It changes in one go, and you can undo it afterwards."),
       field(`Type ${name} to confirm`, typed),
     ], [button("Back", { onClick: choose }), go]);
@@ -287,6 +288,7 @@ function openRestore({ stored, file, job, reload, keeps }) {
     const bar = progressBar("Restoring");
     show([h("h3", null, "Restoring"), bar.el], []);
     writing = true;
+    let sent = false;
     try {
       let before = null;
       if (keeps) {
@@ -294,13 +296,25 @@ function openRestore({ stored, file, job, reload, keeps }) {
         before = await makeStored("before", (v) => bar.set(v * 0.8));
       }
       bar.set(0.9, "Bringing everything back");
+      sent = true;
       const done = await patient(() => api.post(`${BASE}/restores/${job.id}/apply`, { groups: [...picked], confirm: confirmed, before }));
       writing = false;
       finished(done);
     } catch (err) {
+      // The answer can be lost after the work was done, so ask before saying anything about the store.
+      const outcome = !sent || ["restore_failed", "daily_limit", "confirm_mismatch"].includes(err.code) ? "same" : await whatHappened().catch(() => null);
       writing = false;
-      fail(err, () => apply(confirmed));
+      if (outcome && outcome !== "same") finished(outcome);
+      else fail(err, outcome === "same" ? () => apply(confirmed) : null, outcome === "same");
     }
+  }
+
+  /** "same", or the finished restore. Throws when nobody can say. */
+  async function whatHappened() {
+    const d = await patient(() => api.get(`${BASE}/stored`), { tries: 3 });
+    if (d.last && d.last.id === job.id) return api.post(`${BASE}/restores/${job.id}/apply`, { groups: [...picked], confirm: job.storeName }).catch(() => ({ ...d.last, after: { noPrice: 0, noFiles: 0, countAgain: [] } }));
+    if (d.restore && d.restore.id === job.id && d.restore.status === "ready") return "same";
+    throw new Error("unknown");
   }
 
   function finished(done) {
@@ -310,6 +324,7 @@ function openRestore({ stored, file, job, reload, keeps }) {
       callout("ok", `${done.groups.map((g) => GROUPS[g].label).join(", ")}: as in the backup of ${backupDate(done)}. Visitors see it now.`),
       done.after.noFiles ? callout("warn", `${count(done.after.noFiles, "products")} came back as a draft: the files to download are gone. Upload them again, then publish.`) : null,
       done.after.noPrice ? callout("warn", `${count(done.after.noPrice, "product_variants")} on sale ${done.after.noPrice === 1 ? "has" : "have"} no price in one of your currencies. `, h("a", { href: "#/products/pricing" }, "Check your prices")) : null,
+      done.after.countAgain.length ? callout("warn", "Count your stock again. These were sold on orders that came back, and your counts did not change:", h("ul", null, done.after.countAgain.map((v) => h("li", null, `${v.name}: ${v.sold}`)))) : null,
       missing ? callout("warn", `${missing === 1 ? "1 picture is" : `${missing} pictures are`} missing. Upload ${missing === 1 ? "it" : "them"} again in Files.`) : null,
       h("p", null, "Something wrong? Undo is on the Backups page for 30 days, or until your next restore."),
     ], [button("Done", { primary: true, onClick: () => dlg.close() })]);

@@ -445,7 +445,7 @@ export async function updateProduct(env: Env, actor: Actor, productId: string, r
       env.DB.prepare(
         "UPDATE products SET collection_id = ?, slug = ?, title = ?, subtitle = ?, description_html = ?, specs_json = ?, highlights_json = ?, delivery_note = ?, seo_title = ?, seo_description = ?, tags = ?, related_json = ?, featured = ?, sort_order = ?, requires_shipping = ?, gift_card = ?, updated_at = datetime('now') WHERE brand_id = ? AND id = ?",
       ).bind(next.collection, next.slug, next.title, next.subtitle, next.description, next.specs, next.highlights, next.delivery, next.seoTitle, next.seoDescription, next.tags, relatedJson, next.featured, next.sortOrder, next.requiresShipping, next.giftCard, brandId, productId),
-      ...(next.requiresShipping === 0 && prior.requires_shipping === 1 ? [env.DB.prepare("UPDATE product_variants SET stock_count = NULL WHERE brand_id = ? AND product_id = ?").bind(brandId, productId)] : []), // files are never counted
+      ...(next.requiresShipping === 0 && prior.requires_shipping === 1 ? [env.DB.prepare("UPDATE product_variants SET in_stock = CASE WHEN stock_count IS NULL THEN in_stock ELSE 1 END, stock_count = NULL WHERE brand_id = ? AND product_id = ?").bind(brandId, productId)] : []), // files are never counted
       bumpVersion(env, brandId),
       auditStatement(env, brandId, actor.email, "product.update", "products", productId, {
         fields: Object.entries({

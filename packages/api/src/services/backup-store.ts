@@ -215,6 +215,8 @@ export interface StoredBackup {
   kind: BackupKind | "older";
   /** False: it was stopped halfway and cannot be restored. */
   complete: boolean;
+  /** The weekly one that is being made: a part each hour. */
+  running?: true;
   bytes: number | null;
   rows: number | null;
   products: number | null;
@@ -224,7 +226,7 @@ export interface StoredBackup {
 const MAX_LISTED = 40;
 const idTime = (id: string): string => id.replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z.*$/, "$1-$2-$3T$4:$5:$6Z");
 
-export async function listStored(env: Env): Promise<{ items: StoredBackup[]; more: number }> {
+export async function listStored(env: Env, most = MAX_LISTED): Promise<{ items: StoredBackup[]; more: number }> {
   const { bucket } = filesBucket(env);
   if (!bucket) return { items: [], more: 0 };
   const found = new Set<string>(); // a prefix whose objects fall on two pages may come twice
@@ -235,7 +237,7 @@ export async function listStored(env: Env): Promise<{ items: StoredBackup[]; mor
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   const ids = [...found].sort().reverse();
-  const items = await Promise.all(ids.slice(0, MAX_LISTED).map(async (id): Promise<StoredBackup> => {
+  const items = await Promise.all(ids.slice(0, most).map(async (id): Promise<StoredBackup> => {
     const head = await bucket.head(`${PREFIX}${id}/manifest.json`);
     const m = head?.customMetadata;
     const num = (k: string): number | null => (m?.[k] === undefined ? null : Number(m[k]));
@@ -243,7 +245,7 @@ export async function listStored(env: Env): Promise<{ items: StoredBackup[]; mor
     const older = !head && !id.includes("-");
     return { id, createdAt: m?.["createdAt"] ?? idTime(id), kind: older ? "older" : ((m?.["kind"] as BackupKind | undefined) ?? "manual"), complete: !!head || older, bytes: num("bytes"), rows: num("rows"), products: num("products"), orders: num("orders") };
   }));
-  return { items, more: Math.max(0, ids.length - MAX_LISTED) };
+  return { items, more: Math.max(0, ids.length - most) };
 }
 
 /** The manifest as it is stored, or null. */
@@ -286,21 +288,26 @@ export async function deleteStored(env: Env, rawActor: unknown, id: string): Pro
   need(id);
   const actor = Actor.parse(rawActor);
   await dropObjects(backupBucket(env), id);
-  await auditStatement(env, actor, "backup.delete", "backup", id, {}).run();
+  const s = await loadState(env);
+  // The weekly one that was being made: the next hour starts a new one, not in the middle of this.
+  await env.DB.batch([...(s.job?.id === id ? [saveState(env, { ...s, job: null, error: null }, actor)] : []), auditStatement(env, actor, "backup.delete", "backup", id, {})]);
   return { ok: true };
 }
 
 // ------------------------------------------------------------------ every week, by the hourly cron
 
 const SETTINGS_KEY = "settings.backups";
-const WEEK_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+const MAX_FAILS = 3;
 export const DEFAULT_KEEP = 4;
 const StateSchema = z.object({
   weekly: z.boolean().default(false),
   keep: z.number().int().min(1).max(26).default(DEFAULT_KEEP),
   lastAt: z.number().nullable().default(null),
   error: z.string().nullable().default(null),
-  job: z.object({ id: z.string().regex(BACKUP_ID), next: PositionSchema }).nullable().default(null),
+  /** `at`: when it last got further. `fails`: how often it stopped since. */
+  job: z.object({ id: z.string().regex(BACKUP_ID), next: PositionSchema, at: z.number().default(0), fails: z.number().default(0) }).nullable().default(null),
 });
 type State = z.infer<typeof StateSchema>;
 
@@ -317,20 +324,26 @@ const saveState = (env: Env, s: State, by: string | null): D1PreparedStatement =
 
 export interface BackupSettings { weekly: boolean; keep: number; lastAt: string | null; error: string | null }
 const settingsView = (s: State): BackupSettings => ({ weekly: s.weekly, keep: s.keep, lastAt: s.lastAt === null ? null : new Date(s.lastAt).toISOString(), error: s.error });
-export const backupSettings = async (env: Env): Promise<BackupSettings> => settingsView(await loadState(env));
+/** The Backups page: the list and the weekly settings, with the one that is being made marked. */
+export async function backupPage(env: Env): Promise<{ items: StoredBackup[]; more: number; settings: BackupSettings }> {
+  const [stored, s] = await Promise.all([listStored(env), loadState(env)]);
+  return { ...stored, items: stored.items.map((b) => (b.id === s.job?.id && !b.complete ? { ...b, kind: "auto", running: true } : b)), settings: settingsView(s) };
+}
 
 export async function saveBackupSettings(env: Env, raw: unknown): Promise<BackupSettings> {
   const input = z.object({ actor: Actor, weekly: z.boolean(), keep: z.number().int().min(1).max(26) }).strict().parse(raw);
   if (input.weekly) backupBucket(env);
   const before = await loadState(env);
-  const after: State = { ...before, weekly: input.weekly, keep: input.keep, error: null };
+  const after: State = { ...before, weekly: input.weekly, keep: input.keep, error: null, job: input.weekly ? before.job : null };
+  // What there was of an unfinished one goes too. If that does not work it is in the list, to delete by hand.
+  if (before.job && !after.job) await dropObjects(backupBucket(env), before.job.id).catch((err) => console.error("could not delete an unfinished backup", err));
   await env.DB.batch([saveState(env, after, input.actor), auditStatement(env, input.actor, "backup.settings", "settings", "backups", { before: { weekly: before.weekly, keep: before.keep }, after: { weekly: after.weekly, keep: after.keep } })]);
   return settingsView(after);
 }
 
 /** The oldest backups of this kind beyond `keep`. The ones an owner made are never deleted for them. */
 async function prune(env: Env, kind: "auto" | "before", keep: number): Promise<void> {
-  const { items } = await listStored(env);
+  const { items } = await listStored(env, 300); // also behind a long row of the owner's own
   for (const b of items.filter((x) => x.kind === kind && x.complete).slice(keep, keep + 3)) await dropObjects(backupBucket(env), b.id);
 }
 
@@ -344,15 +357,18 @@ export async function backupHour(env: Env, tables: () => Promise<readonly string
     if (!s.weekly) return;
     if (!s.job && s.lastAt !== null && nowMs - s.lastAt < WEEK_MS) return;
     if (!filesBucket(env).bucket) return;
-    const job = s.job ?? { id: newBackupId(new Date(nowMs)), next: { t: 0, c: 0, n: 0 } };
+    // One that keeps failing at the same place, or got no further for a day, starts again from the beginning.
+    const stuck = s.job && (s.job.fails >= MAX_FAILS || (s.job.at > 0 && nowMs - s.job.at > DAY_MS));
+    if (s.job && stuck) await dropObjects(backupBucket(env), s.job.id).catch((err) => console.error("could not delete an unfinished backup", err));
+    const job = s.job && !stuck ? s.job : { id: newBackupId(new Date(nowMs)), next: { t: 0, c: 0, n: 0 }, at: nowMs, fails: 0 };
     try {
       const r = await backupStep(env, job.id, "auto", job.next, await tables(), 5);
-      const next: State = r.done ? { ...s, job: null, lastAt: nowMs, error: null } : { ...s, job: { id: job.id, next: r.next } };
+      const next: State = r.done ? { ...s, job: null, lastAt: nowMs, error: null } : { ...s, job: { id: job.id, next: r.next, at: nowMs, fails: 0 }, error: null };
       await env.DB.batch([saveState(env, next, null), ...(r.done ? [auditStatement(env, "system", "backup.create", "backup", job.id, { kind: "auto" })] : [])]);
       if (r.done) await prune(env, "auto", s.keep);
     } catch (err) {
       console.error("the weekly backup failed", err);
-      await saveState(env, { ...s, job, error: `It stopped at ${new Date(nowMs).toISOString()} and tries again every hour.` }, null).run();
+      await saveState(env, { ...s, job: { ...job, fails: job.fails + 1 }, error: `It stopped at ${new Date(nowMs).toISOString()} and tries again every hour.` }, null).run();
     }
   } catch (err) {
     console.error("the weekly backup failed", err);

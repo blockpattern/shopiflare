@@ -156,6 +156,8 @@ const CLEAN: Record<string, Clean> = {
     if (!/^files\/[A-Za-z0-9_\/-]{1,280}$/.test(String(r["r2_key"])) || !/^[A-Za-z0-9_-]{16,64}$/.test(String(r["token"]))) drop();
   },
   discount_codes(r, fix) {
+    if (!["percent", "amount"].includes(String(r["kind"])) || !["all", "chosen"].includes(String(r["scope"] ?? "all"))) drop();
+    if (has(r, "active") && r["active"] !== 0 && r["active"] !== 1) drop();
     if (has(r, "percent_bp") && !(Number(r["percent_bp"]) >= 1 && Number(r["percent_bp"]) <= 10_000)) drop();
     for (const c of ["amounts_json", "minimums_json"]) if (has(r, c)) { const v = parse(r[c]); if (typeof v !== "object" || v === null || Array.isArray(v) || !Object.entries(v).every(([k, n]) => CURRENCY.test(k) && Number.isSafeInteger(n) && (n as number) >= 0)) drop(); }
     list(r, fix, "product_ids_json", text);
