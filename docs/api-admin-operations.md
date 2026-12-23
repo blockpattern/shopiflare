@@ -250,10 +250,33 @@ Emails are lowercased. Staff also need access in Cloudflare Access (this only co
 - `GET /api/admin/backup/export?table=orders&cursor=0&limit=1000&download=1&r2=1&stamp=20261201T101500Z`
   -> `{ "table", "rows": [{...every column..., "_rowid": 17}], "nextCursor": 17 | null, "r2Key": "backups/20261201T101500Z/orders-0.json" | null }`.
   Pages by rowid (`cursor` = last `_rowid` seen; start at 0). `download=1` adds `Content-Disposition: attachment; filename=orders-0.json`. `r2=1` also writes the same JSON to R2
-  (`503 media_not_configured` when unbound; the object is **private data**: never serve the `backups/` prefix publicly). The UI loops over every table until `nextCursor` is null.
+  (`503 media_not_configured` when unbound; the object is **private data**: never serve the `backups/` prefix publicly). The admin makes backups in one piece now (next section); this
+  stays for scripts, and what it writes can be restored.
   Tables: brands, brand_currencies, collections, products, product_media, product_content, feature_blocks, feature_block_items, product_variants, variant_prices, price_history,
   suppliers, variant_sources, orders, order_items, order_events, export_batches, export_profiles, pages, nav_items, content_blocks, staff, audit_log, daily_stats, refunds,
   contact_messages, email_signups, media_assets. (Not included: `webhook_events`, `rate_limits`.) Each call writes one `backup.export` audit row.
+
+## Backups and restoring (owner only)
+What the steps do is in [backups.md](backups.md). Every call can be sent again after a lost answer. All under `/api/admin/backup/`.
+
+| Call | Answer |
+|---|---|
+| `GET stored` | `{ items: [{ id, createdAt, kind, complete, bytes, rows, products, orders }], more, settings: { weekly, keep, lastAt, error }, restore, last }`. `restore`: the one being prepared (or the last one done); `last`: the one that can be undone |
+| `POST stored` `{ kind?: "manual" \| "before" }` | `{ id, next }`. Then `POST stored/:id/step` `{ kind, at: next }` until `done` -> `{ done, next, table, progress }` |
+| `GET stored/:id` | `{ manifest }` (its text, to be kept as it is) or `{ pages }` for a copy from an earlier version |
+| `GET stored/:id/parts/:name` | a part, as it is |
+| `DELETE stored/:id` | `{ ok }` |
+| `PUT settings` `{ weekly, keep }` | the settings |
+| `POST live`, `GET live/part?table&cursor` | without a private bucket: an empty manifest and the tables; then a part, with `x-rows` and `x-next` (empty at the end) |
+| `POST restores` `{ backup: id }` or `{ header: "<first line>" }` | a restore: `{ id, status, missing: [part numbers], total, backup: { otherStore, older, made }, storeName, preview, groups, ... }`. `409 restore_open` when there is another |
+| `POST restores/:id/parts/:n` | the part as text for a file; an empty body for a stored backup |
+| `POST restores/:id/pictures` `{ after }` | `{ done, after }`, repeat until `done` |
+| `POST restores/:id/check` | the restore with `preview`: per group and table `total`, `added`, `changed`, `later` (rows that did not exist then) and `writes` |
+| `POST restores/:id/apply` `{ groups, confirm, before? }` | the restore plus `after: { noPrice, noFiles }`. `confirm` is the store's name. Groups: `products`, `design`, `settings`, `orders`, `addons` |
+| `POST restores/:id/undo` | `{ ok }` |
+| `DELETE restores/:id` | cancels it, or drops the way back of one that is done |
+
+Errors to show as they are: `not_a_backup`, `backup_newer`, `backup_damaged`, `backup_empty`, `restore_state`, `confirm_mismatch`, `daily_limit`, `restore_failed` (nothing was changed).
 
 ### Hero background (`home_sections`, hero `data`)
 Optional fields, all nullable. Null keeps how a hero looked before they existed: the dark Arcade look when there is no `backgroundImage`, the image when there is one.

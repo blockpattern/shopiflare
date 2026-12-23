@@ -95,3 +95,9 @@ Checked on 2026-11-30 against docs.stripe.com (webhooks, Checkout Session create
       shows the address without letting the shopper change it; (2) `contacts` in `createForm` fills in the delivery address, with a state written as a shopper types it ("NSW", "New South Wales"), and is
       ignored without harm when it does not fit; (3) `customer_details.email` in the webhook is that address. With a real email service: the code arrives within a minute and is not in spam.
       In Safari: the cookies work on the live store and on localhost.
+
+- [ ] Backups and restore (docs read 2026-12-24, tried on local D1 and R2 only): (1) on a deployed Free Worker a step of a backup and a part of a restore stay inside 10 ms of CPU
+      (checking 250 KB of product HTML took about 12 ms on a small computer, so parts are 120 KB); (2) the final batch on real D1: about 120 statements with `PRAGMA defer_foreign_keys`,
+      `json_each` and window functions in one `batch()`, well under its 30 seconds (0.4 s locally for 16,000 changed rows); (3) that a batch which runs into the daily write limit is undone as
+      a whole, and the text of that error; (4) `meta.rows_written` of a restore against the page's estimate; (5) R2 `list` with `delimiter` and `include: ["customMetadata"]` on more than
+      1,000 objects; (6) the weekly backup after the other jobs of a cron run, with its queries and CPU.

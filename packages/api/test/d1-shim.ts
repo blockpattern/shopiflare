@@ -83,7 +83,7 @@ export class ShimD1 {
     try {
       for (const s of statements) {
         // Like D1, a SELECT (or a statement with RETURNING) in a batch yields its rows in `results`.
-        if (/^\s*(select|with)\b/i.test(s.sql) || /\breturning\b/i.test(s.sql)) out.push({ success: true, results: (await s.all()).results });
+        if (/^\s*(select|with|pragma table_info)\b/i.test(s.sql) || /\breturning\b/i.test(s.sql)) out.push({ success: true, results: (await s.all()).results });
         else {
           await s.run();
           out.push({ success: true, results: [] });

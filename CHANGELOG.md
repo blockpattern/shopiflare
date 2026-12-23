@@ -23,6 +23,13 @@ install that already runs this code from `core/`: the schema and behaviour are i
 - With accounts on, add-ons may send 50 emails a day instead of 70, unless you set a limit above 70.
 - Themes: new optional `ctx.account` (a link for the header) and `Theme.account`. A theme of your own keeps working; add the link to show accounts.
 
+### Restoring a backup (added before the first tagged release)
+- Settings > Backups makes a backup in one click, keeps it in your private bucket, and restores it: products, design, settings and orders, each by choice. The store changes in one
+  go, stays open, and the restore can be undone. Files made by earlier versions work too. See `docs/backups.md`.
+- Weekly backups by the hourly cron. Off until the owner turns them on.
+- **Migration 0029** adds two empty tables (`restore_jobs`, `restore_chunks`). Run it before deploying, as always.
+- Add-ons: `tables.restore` names the tables whose missing rows may be added back. Without it nothing of an add-on is restored.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.

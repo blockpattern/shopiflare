@@ -94,8 +94,10 @@ export interface Addon {
    * Its own tables, named addon_<id>_* (hyphens become underscores), each with a `brand_id`. The engine makes them. Only CREATE TABLE IF NOT EXISTS,
    * CREATE INDEX IF NOT EXISTS and ALTER TABLE ... ADD COLUMN, one statement in each string, no semicolon. Never change a migration that was sold:
    * add another. `names` puts the tables in the owner's backup. The add-on may read the engine's tables, and writes only to its own.
+   * `restore`: those of `names` whose missing rows may be added back from a backup. Rows that exist are never changed. Leave out what makes something
+   * happen (a queue, "sent" marks, tokens). The rows can come from a file somebody uploaded, so treat them as input: escape them, check links.
    */
-  tables?: { names: string[]; migrations: { id: string; statements: string[] }[] };
+  tables?: { names: string[]; restore?: string[]; migrations: { id: string; statements: string[] }[] };
   /** Told what happened, in groups of up to 50, soon after an order or sign-up and otherwise every hour. Can be told twice: make that harmless. `calls`: queries and outside calls it may make for the group. */
   events?: { on: StoreEventType[]; handle(events: StoreEvent[], rt: AddonRuntime & { calls: number }): Promise<void> };
   /**

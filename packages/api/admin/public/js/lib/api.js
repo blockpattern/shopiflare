@@ -28,6 +28,17 @@ async function request(method, path, body, extraHeaders) {
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
+/** A file's bytes with the answer's headers, for bodies that are not for reading here (parts of a backup). */
+async function raw(path) {
+  let res;
+  try {
+    res = await fetch(path, { headers: { "x-shopiflare": "1" }, credentials: "same-origin" });
+    if (res.ok) return { blob: await res.blob(), headers: res.headers };
+  } catch {
+    throw new ApiError(0, { error: "network", message: "Could not reach the server. Your sign-in may have expired: reload this page and try again." });
+  }
+  throw new ApiError(res.status, await res.json().catch(() => null));
+}
 const qs = (q) => {
   if (!q) return "";
   const p = new URLSearchParams();
@@ -37,6 +48,7 @@ const qs = (q) => {
 };
 export const api = {
   get: (path, query) => request("GET", path + qs(query)),
+  raw: (path, query) => raw(path + qs(query)),
   post: (path, body) => request("POST", path, body ?? {}),
   put: (path, body) => request("PUT", path, body ?? {}),
   patch: (path, body) => request("PATCH", path, body ?? {}),

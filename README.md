@@ -100,7 +100,6 @@ You can write your own as well: an add-on is a small package that plugs into the
 ## What it does not do yet
 
 - **Discount codes and gift cards.**
-- **Restoring a backup from the admin.** You can export everything, and Cloudflare can take the database back in time.
 - **Several shops in one install.** One install is one store.
 - **Other hosts or payment companies.** It is made for Cloudflare and Stripe.
 - **Browsers other than Chrome** have not been tested thoroughly yet.
