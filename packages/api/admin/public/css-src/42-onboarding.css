@@ -1,0 +1,39 @@
+/* Welcome and setup guide (a dialog). Uses the admin tokens only. */
+.ob-lead{font-size:15px;color:var(--ink2);max-width:68ch}
+.ob-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px;max-width:320px}
+.ob-bar>span{display:block;height:100%;background:var(--ok);border-radius:3px}
+.ob-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.ob-step{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid transparent;background:none;color:var(--ink2);font:600 14px "Inter",sans-serif;text-align:left;cursor:pointer}
+.ob-step:hover{background:var(--hov)}
+.ob-step[aria-current="step"]{background:var(--surf);border-color:var(--line);color:var(--ink)}
+.ob-dot{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--bd);color:var(--mu);font-size:12px}
+.ob-dot.done{background:var(--ok);border-color:var(--ok);color:var(--on-ink)}
+.ob-dot.partial{border-color:var(--y-fg);color:var(--y-fg)}
+.ob-dot.skipped{border-style:dashed}
+.ob-step small{display:block;font-weight:400;font-size:12px;color:var(--mu)}
+.ob-why{color:var(--mu);max-width:68ch}
+.ob-facts{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.ob-facts li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ob-howto{margin:0;padding-left:22px;display:grid;gap:12px}
+.ob-howto li{padding-left:4px}
+.ob-howto li.done{color:var(--mu)}
+.ob-cmd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ob-note{font-size:13px;color:var(--mu);margin-top:4px}
+.ob-events{margin:6px 0 0;padding-left:18px;display:grid;gap:2px}
+.ob-cty{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;max-height:200px;overflow:auto}
+@media (max-width:640px){.ob-cty{grid-template-columns:1fr}}
+/* the guide is one dialog: header, the step (scrolls), footer. Full screen on a phone. */
+.modal.setup-dlg{width:min(940px,100%);height:min(760px,90vh)}
+.setup-dlg .modal-b{display:block;flex:1;min-height:0}.setup-dlg .modal-f{display:block}
+.ob-body,.ob-form,.ob-main{display:grid;gap:14px;align-content:start}.ob-t{font-size:20px;font-weight:800;letter-spacing:-.01em}.ob-t:focus{outline:0}
+.ob-welcome{display:grid;gap:14px;max-width:56ch;margin:10vh auto 0}.ob-welcome .ob-t{font-size:26px}
+.ob-prog{display:grid;gap:6px}.ob-prog .ob-bar{max-width:none;margin:0}
+.ob-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px;align-items:start;margin-top:6px}
+.ob-layout>nav{position:sticky;top:0}.ob-all{display:none}
+.ob-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ob-foot .grow{flex:1}
+.ob-card{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.ob-card .ob-bar{max-width:320px}
+.acct-l{background:none;border:0;padding:0;font:inherit;color:var(--b-fg);text-align:left;text-decoration:underline;cursor:pointer;min-height:32px}
+@media (max-width:760px){.ob-layout{grid-template-columns:1fr;gap:12px}.ob-layout>nav{display:none}.ob-all{display:block}.ob-all summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.ob-all summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 10px 0 4px}.ob-all[open] summary::before{transform:rotate(45deg)}}
+@media (max-width:640px){.back:has(.setup-dlg){padding:0}.modal.setup-dlg{width:100%;height:100dvh;max-height:none;border-radius:0}.ob-foot .b{min-height:44px;flex:1 1 auto}.ob-foot .grow{display:none}.ob-welcome{margin-top:4vh}}
+
+.ob-plan{margin:0;padding-left:1.4em;display:grid;gap:6px;font-size:15px}.ob-plan .done{color:var(--mu)}

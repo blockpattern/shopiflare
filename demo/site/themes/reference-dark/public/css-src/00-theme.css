@@ -1,0 +1,12 @@
+body{margin:0;background:var(--set-background,#fff);color:var(--set-text,#111);font-family:var(--set-font,system-ui,sans-serif);line-height:1.5}
+a{color:var(--set-accent,#1a4d8f)}
+.rf-h,.rf-f{display:flex;gap:1.25rem;align-items:center;flex-wrap:wrap;padding:1rem 1.5rem;border-bottom:3px solid var(--set-accent,#1a4d8f)}
+.rf-f{border-bottom:0;border-top:1px solid color-mix(in srgb,var(--set-text,#111) 20%,transparent);margin-top:3rem}
+.rf-f p{flex-basis:100%;margin:0;opacity:.7}
+.rf-brand{font-weight:700;font-size:1.25rem;text-decoration:none}
+.rf-h nav{display:flex;gap:1rem}
+main{max-width:60rem;margin:0 auto;padding:1.5rem}
+.rf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:1rem}
+.rf-card{display:flex;flex-direction:column;gap:.35rem;padding:1rem;border:1px solid color-mix(in srgb,var(--set-text,#111) 25%,transparent);border-radius:.5rem;text-decoration:none;color:inherit}
+.rf-card em{font-style:normal;color:var(--set-accent,#1a4d8f);font-weight:700}
+.rf-hero{padding:1rem 0 1.5rem;font-size:1.15rem}

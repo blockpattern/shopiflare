@@ -1,0 +1,60 @@
+/* Catalogue screens (A2): products list + helpers shared by the editor, feature blocks, pricing and media screens. */
+.pg{display:grid;gap:20px;align-content:start}
+.pg-panel{padding:0;gap:10px;overflow:hidden;align-content:start}
+.pg-panel .tbw{margin:0}
+.pg-table th:first-child,.pg-table td:first-child{width:36px;padding-right:0}
+.cbx{width:16px;height:16px;accent-color:var(--ink);margin:0;cursor:pointer}
+.pg-prod{display:flex;gap:12px;align-items:center;min-width:220px}
+@media (max-width:640px){.pg-prod{min-width:0}.pg{min-width:0}.pg>*{min-width:0}}
+.pg-nothumb{width:40px;height:40px;display:grid;place-items:center;color:var(--t4)}
+.pg-name{min-width:0}
+.pg-title{font-weight:600;text-decoration:none;color:var(--ink)}.pg-title:hover{text-decoration:underline}
+.pg-meta{font-size:13px}
+.pg-block{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--y-fg);margin-top:2px;max-width:340px}
+.pg-block svg{flex:none}
+.pg-m{font-weight:600}
+.pg-foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:18px;font-size:13px;flex-wrap:wrap}
+.pg-key{display:inline-flex;gap:6px;align-items:center}
+.pg-empty{padding:12px}
+
+/* drag handles + reorder feedback (lib/drag.js) */
+.drag{background:none;border:0;padding:4px;color:var(--t4);cursor:grab;display:inline-flex;border-radius:6px;touch-action:none;min-width:28px;min-height:28px;align-items:center;justify-content:center}
+.drag:hover{color:var(--ink2)}.drag:active{cursor:grabbing}
+.dragging{opacity:.55;outline:2px dashed var(--focus);outline-offset:2px}
+.drop-before{box-shadow:0 -3px 0 0 var(--focus)}.drop-after{box-shadow:0 3px 0 0 var(--focus)}
+.drag-active{user-select:none}
+
+/* shared little controls */
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:var(--surf)}
+.stepper button{width:38px;height:38px;display:grid;place-items:center;font-size:18px;background:var(--surf);border:0;cursor:pointer;color:var(--ink)}
+.stepper button:first-child{border-right:1px solid var(--bd)}.stepper button:last-child{border-left:1px solid var(--bd)}
+.stepper button:disabled{opacity:.4;cursor:not-allowed}
+.stepper output{width:54px;text-align:center;font-weight:700}
+.lb .opt{font-weight:400;color:var(--mu)}
+button.lnk{background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
+.crumb{font-size:13px;margin-bottom:6px}.crumb a{text-decoration:none}.crumb a:hover{text-decoration:underline}
+.pill-row{display:flex;gap:6px;flex-wrap:wrap}
+.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.pbar>span{display:block;height:100%;width:0;background:var(--ink);transition:width .15s}
+.fld.err .in,.in.err{border-color:var(--danger)}
+.fld-err::before{content:"";}
+.pn.flush{padding:0;gap:10px;overflow:hidden;align-content:start}
+.pn.flush>.pn-note{padding:0 18px 16px}
+.pn-note{font-size:13px;color:var(--mu)}
+.pn.flush>.callout{margin:0 18px}
+@media (prefers-reduced-motion:reduce){.pbar>span{transition:none}}
+[hidden]{display:none!important}
+
+/* DSers state under the supplier name in the products list (text label always; the tone only adds colour) */
+.pg-src{min-width:150px}
+.pg-dsers{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px}
+.pg-dsers .bd{height:auto;min-height:24px;padding:2px 10px;font-size:14px;white-space:normal}
+.pg-dsers-n{font-size:13px;color:var(--mu);line-height:1.4}
+
+/* products list filter row: .bar + search input + selects (no pill wrappers) */
+.pg-bar{gap:10px}
+.pg-bar input.in[type=search]{flex:1 1 240px;max-width:360px;width:auto}
+.pg-bar .in.sel{width:auto;min-width:170px;max-width:240px}
+@media (max-width:640px){.pg-bar input.in[type=search]{flex-basis:100%;max-width:none}.pg-bar .in.sel{flex:1 1 140px;max-width:none}}
+.pg-sup{font-size:14px;font-weight:600}
+.pg-dsers-m{display:none}
+@media (max-width:640px){.pg-dsers-m{display:flex}.pg-dsers-d{display:none}.pg-src{min-width:0}}

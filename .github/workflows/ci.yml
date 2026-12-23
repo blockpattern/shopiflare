@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+        env:
+          # Names of private stores the engine must never contain. Set it as a repository SECRET: the value of a variable is printed in the log, and
+          # anybody can read the log of a public repo. Empty (as in a fork) means this part is skipped.
+          BOUNDARY_TERMS: ${{ secrets.BOUNDARY_TERMS || vars.BOUNDARY_TERMS }}

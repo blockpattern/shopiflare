@@ -1,0 +1,81 @@
+/* DSers screens (hub, Products, Import, Tracking, History): layout glue only. Every look comes from the shared patterns
+   (docs/admin-ui-patterns.md, 12-patterns.css, lib/ui.js). Classes here are prefixed .ds-; nothing restyles a shared class. */
+.ds-tabs,.ds-fl,.ds-panel{min-width:0}
+.ds-inline{display:contents}
+.ds-panel{outline:0}
+
+/* overview */
+.ds-sup{display:flex;align-items:center;gap:8px}.ds-sup svg{color:var(--ok)}
+.ds-group{display:grid;gap:10px}
+.ds-gh{display:grid;gap:2px}
+@media (min-width:1101px){.kpis.ds-k5{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (min-width:641px){.kpis.ds-k3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ds-ol{margin:0;padding-left:22px;display:grid;gap:14px}
+.ds-steps li{padding-left:4px}
+.ds-steps li>*+*{margin-top:4px}
+.ds-st{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ds-list{margin:0;padding-left:18px;display:grid;gap:8px}
+.callout .ds-list{margin:0}
+
+/* small text, chips, row actions */
+.ds-meta{font-size:13px}
+.ds-strong{font-weight:600}
+.ds-cp{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.ds-tb .cc{white-space:nowrap;overflow-wrap:normal}
+.ds-act{text-align:right;white-space:nowrap}
+.ds-tally{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 18px}
+.ds-tally li{display:flex;align-items:center;gap:8px}
+
+/* sticky action bar: the shared .bulk markup, pinned while a long list scrolls */
+.ds-pin{position:sticky;bottom:12px;z-index:20;color:var(--ink);box-shadow:0 8px 24px var(--press)}
+.do-bar-host{position:sticky;bottom:12px;z-index:20}.do-bar-host .ds-pin{position:static}.do-bar-host:empty,.ds-bar-host:empty{display:none}
+
+/* forms and dialogs */
+.ds-form{display:grid;gap:14px;min-width:0}
+.ds-form .hint,.ds-opt-n{font-size:13px}
+.ds-what{display:grid;gap:8px}
+.ds-fmt{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
+.ds-opt{align-items:flex-start}
+.ds-opt input{margin-top:2px;flex:none}
+.ds-opt>span{display:grid}
+.ds-opt-n{font-weight:400}
+.ds-facts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ds-facts li{display:flex;gap:10px;align-items:flex-start}
+.ds-facts svg{flex:none;margin-top:2px}
+.ds-pidnote{display:grid;gap:8px;justify-items:start}
+.md-drop.busy{opacity:.6;pointer-events:none}
+
+/* collapsible blocks (native details) */
+.ds-det>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;font-weight:600;cursor:pointer;list-style:none}
+.ds-det>summary::-webkit-details-marker{display:none}
+.ds-det>summary svg{flex:none;transition:transform .15s}
+.ds-det[open]>summary svg{transform:rotate(180deg)}
+.ds-det-b{display:grid;gap:10px;padding-top:8px}
+.pn.flush.ds-det>summary{padding:4px 18px}
+.pn.flush.ds-det>.ds-det-b{padding:0 0 4px}
+.pn.flush.ds-det>.ds-det-b>p{padding:0 18px}
+@media (prefers-reduced-motion:reduce){.ds-det>summary svg{transition:none}}
+
+/* import review rows and change tables */
+.ds-rows{list-style:none;margin:0;padding:0}
+.ds-row{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line2);min-width:0}
+.ds-row:first-child{border-top:0}
+.ds-fvs{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+.ds-fv{display:inline-flex;gap:6px;align-items:baseline;overflow-wrap:anywhere}
+.ds-pick{align-items:flex-start}
+.ds-pick input{margin-top:2px;flex:none}
+.ds-pick>span{display:grid}
+.ds-cands{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ds-cands li{padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.ds-cands li.on{border-color:var(--focus);background:var(--b-bg2)}
+.ds-chg th,.ds-chg td{vertical-align:top;overflow-wrap:anywhere}
+.ds-chg th.role,.ds-chg td.role{background:var(--b-bg2)}
+
+/* product editor: DSers block */
+.dsv{margin-top:14px}
+.ds-ticks{list-style:none;margin:0;padding:0}
+
+/* the Products table has seven data columns: tighter cell padding keeps the Edit button on screen at the usual admin width */
+@media (min-width:641px){.pn.flush .tb.ds-tb th,.pn.flush .tb.ds-tb td{padding-left:8px;padding-right:8px}.pn.flush .tb.ds-tb th:first-child,.pn.flush .tb.ds-tb td:first-child{padding-left:14px}.pn.flush .tb.ds-tb th:last-child,.pn.flush .tb.ds-tb td:last-child{padding-right:14px}}
+.ds-cands .ds-opt-n{display:block}
+.pn>.more:empty{display:none}

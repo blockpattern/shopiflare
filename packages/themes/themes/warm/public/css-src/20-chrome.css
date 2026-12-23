@@ -1,0 +1,53 @@
+/* Announcement bar, header (menu left, name centred, cart right), menus, cocoa footer with a curved top. */
+.topbar { background: var(--accent); color: var(--on-accent); font-size: .875rem; }
+.topbar .wrap { padding-block: .5rem; text-align: center; }
+.topbar a { color: inherit; }
+.topbar__list { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.75rem; }
+.notice { background: var(--tint); font-size: .9375rem; }
+.notice .wrap { padding-block: .75rem; }
+.notice p { margin: 0; }
+.hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 2px dotted var(--rule); }
+.hdr__in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; min-height: var(--header-h); }
+.hdr__side { display: flex; align-items: center; gap: .25rem; }
+.hdr__tools { justify-content: flex-end; }
+.brand { color: var(--fg); text-decoration: none; font-family: var(--display); font-weight: 600; font-size: clamp(1.25rem, 1rem + 1.2vw, 1.75rem); letter-spacing: -.01em; line-height: 1.1; text-align: center; }
+.brand:hover { text-decoration: none; }
+.brand__logo { display: block; height: 2.25rem; width: auto; margin-inline: auto; }
+.hdr__nav { display: none; gap: .25rem; }
+.hdr__nav a, .menu__panel a { color: var(--fg); text-decoration: none; font-weight: 500; }
+.hdr__nav a { padding: .5rem .875rem; border-radius: 999px; font-size: .9375rem; }
+.hdr__nav a:hover, .menu__panel a:hover { background: var(--surface); }
+.hdr__nav a[aria-current="page"] { background: var(--surface); font-weight: 600; }
+.cart-btn, .menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .625rem; color: var(--fg); text-decoration: none; cursor: pointer; list-style: none; border-radius: 999px; }
+.cart-btn { border: 1.5px solid var(--rule-strong); padding-inline: .875rem; }
+.cart-btn:hover, .menu > summary:hover { background: var(--surface); }
+.menu > summary::-webkit-details-marker { display: none; }
+.cart-btn__n { min-width: 1.5rem; padding: 0 .375rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .8125rem; font-weight: 600; line-height: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.menu { position: relative; }
+.menu__panel { position: absolute; left: 0; top: calc(100% + .5rem); z-index: 60; min-width: 13rem; margin: 0; padding: .5rem; list-style: none; display: grid; background: var(--bg); border: 1.5px solid var(--rule-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
+.hdr__tools .menu__panel { left: auto; right: 0; }
+.menu__panel a { display: flex; justify-content: space-between; gap: 1rem; padding: .625rem .875rem; border-radius: calc(var(--radius-sm) * .7); }
+.menu__panel a[aria-current] { font-weight: 700; }
+.cur > summary { font-size: .9375rem; font-weight: 500; }
+.ftr { margin-top: clamp(3rem, 7vw, 6rem); padding-block: clamp(3.5rem, 8vw, 6rem) 2rem; background: var(--fg); color: var(--bg); border-radius: 50% 50% 0 0 / clamp(1.5rem, 5vw, 4rem) clamp(1.5rem, 5vw, 4rem) 0 0; font-size: .9375rem; }
+.ftr :focus-visible { outline-color: var(--bg); }
+.ftr a { color: inherit; }
+.ftr .brand { color: inherit; display: inline-block; text-align: left; }
+.ftr__top { display: grid; gap: 2.25rem; }
+.ftr__brand p { max-width: 26rem; margin: .75rem 0 0; font-family: var(--display); font-size: 1.0625rem; line-height: 1.55; }
+.ftr__col h2 { margin-bottom: .75rem; font-size: 1.125rem; }
+.ftr__col ul { list-style: none; display: grid; gap: .5rem; }
+.ftr__col a { text-decoration: none; }
+.ftr__col a:hover, .ftr__legal a:hover { text-decoration: underline; }
+.ftr__legal { margin-top: 3rem; padding-top: 1.5rem; border-top: 2px dotted color-mix(in srgb, var(--bg) 45%, transparent); font-size: .8125rem; }
+.ftr__legal p { max-width: 60rem; margin: 0 0 .75rem; }
+@media (min-width: 52em) {
+  .hdr__nav { display: flex; }
+  .menu--nav { display: none; }
+  .ftr__top { display: flex; flex-wrap: wrap; gap: 2.5rem 4rem; }
+  .ftr__brand { flex: 1 1 100%; }
+  .ftr__col { flex: 0 1 11rem; }
+}
+@media (min-width: 64em) {
+  .ftr__brand { flex: 1 1 18rem; }
+}

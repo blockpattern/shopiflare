@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shopiflare-demo",
+  "main": "worker/index.ts",
+  // The demo is not a workspace consumer of a built package, so point the bundler at the shared source.
+  "alias": { "@shopiflare/shared": "../packages/shared/src/index.ts" },
+  "compatibility_date": "2026-01-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "BRAND_ID": "1",
+    // The admin answers only on this exact hostname. Locally the storefront is http://localhost:8787 and the admin is http://127.0.0.1:8787
+    // (same Worker, two hostnames). ENVIRONMENT and DEV_ADMIN_EMAIL (which stand in for Cloudflare Access) live in .dev.vars, never here.
+    "ADMIN_HOSTNAME": "127.0.0.1"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/*", "!/s/*", "!/_admin/*", "!/favicon.ico", "!/favicon.svg", "!/apple-touch-icon.png"]
+  },
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shopiflare-demo" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shopiflare-demo",
+      // Local only: `wrangler dev --local` never contacts Cloudflare, so this id is a placeholder, not a real database.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../packages/api/migrations"
+    }
+  ]
+}

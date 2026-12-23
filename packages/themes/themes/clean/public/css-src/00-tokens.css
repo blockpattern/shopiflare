@@ -1,0 +1,30 @@
+/* Clean: tokens. Every colour, the typeface and the corner radius come from the owner's settings (--set-*, written by themeStyleTag),
+   with the defaults repeated here so the page still works if that tag is missing. The shared scripts' styles read the --sf-* names. */
+:root {
+  --bg: var(--set-background, #ffffff);
+  --fg: var(--set-text, #14171a);
+  --muted: var(--set-muted, #565e5a);
+  --surface: var(--set-surface, #f1f4f2);
+  --accent: var(--set-accent, #1b5e48);
+  --on-accent: var(--set-on-accent, #ffffff);
+  --radius: var(--set-radius, 6px);
+  --font: var(--set-font, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+  --fit: var(--set-image-fit, cover);
+  --rule: color-mix(in srgb, var(--fg) 14%, transparent);
+  --rule-strong: color-mix(in srgb, var(--fg) 40%, transparent);
+  --danger: #b3261e;
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+  --measure: 38rem;
+  --header-h: 4rem;
+
+  --sf-bg: var(--bg);
+  --sf-fg: var(--fg);
+  --sf-muted: var(--muted);
+  --sf-surface: var(--surface);
+  --sf-accent: var(--accent);
+  --sf-on-accent: var(--on-accent);
+  --sf-danger: var(--danger);
+  --sf-border: var(--rule);
+  --sf-radius: var(--radius);
+  --sf-font: var(--font);
+}

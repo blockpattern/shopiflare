@@ -1,0 +1,20 @@
+{
+  "name": "@shopiflare/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "description": "The Shopiflare engine: Worker code (TypeScript source), D1 migrations, admin app files and the build scripts an install runs.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./addon": "./src/addon.ts",
+    "./page-layouts": "./src/content/page-layouts.ts",
+    "./migrations/*": "./migrations/*",
+    "./admin/*": "./admin/*"
+  },
+  "files": ["src", "migrations", "admin/public", "scripts"],
+  "dependencies": {
+    "@shopiflare/shared": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

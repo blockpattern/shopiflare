@@ -1,0 +1,37 @@
+/* Studio: tokens. Colours, type and corners come from the owner's settings (--set-*, written by themeStyleTag), with the defaults
+   repeated here. A light sheet (.inv), an accent band and a quiet band only swap these names, so every part works on every ground. */
+@font-face { font-family: "Funnel Display"; src: url("funnel-display.woff2") format("woff2"); font-weight: 300 800; font-display: swap; }
+/* The stand-in while the file loads, scaled to the same width so lines break in the same places. */
+@font-face { font-family: "Funnel Fallback"; src: local("Arial"); size-adjust: 108%; ascent-override: 92%; descent-override: 23%; line-gap-override: 0%; }
+:root {
+  --page: var(--set-background, #0b3a2c);
+  --words: var(--set-text, #f7efe2);
+  --paper: var(--set-paper, #f6efe4);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: var(--set-font, "Funnel Display", "Funnel Fallback", system-ui, sans-serif);
+  --weight: var(--set-weight, 500);
+  --corner: var(--set-corners, 2rem);
+  --corner-s: min(var(--corner), .75rem);
+  --shade: var(--set-shade, 0%);
+  --red: #ffb3a6;
+  --red-inv: #9b1c15;
+  --gutter: clamp(1.125rem, 3.35vw, 3.5rem);
+  --header-h: 4rem;
+  color-scheme: dark;
+}
+.is-light { --red: #9b1c15; --red-inv: #ffb3a6; color-scheme: light; }
+:root, .ground { --bg: var(--page); --fg: var(--words); --muted: var(--set-muted, #c2d0c2); --surface: var(--set-surface, #12493a); --accent: var(--set-accent, #ff7a45); --on-accent: var(--set-on-accent, #0b3a2c); --ring: var(--accent); --danger: var(--red); }
+.sec--surface { --bg: var(--set-surface, #12493a); }
+.sec--accent { --bg: var(--set-accent, #ff7a45); --fg: var(--set-on-accent, #0b3a2c); --muted: var(--fg); --surface: transparent; --ring: var(--fg); --danger: var(--fg); }
+.inv { --bg: var(--words); --fg: var(--page); --muted: color-mix(in srgb, var(--page) 82%, var(--words)); --surface: color-mix(in srgb, var(--page) 7%, var(--words)); --accent: var(--set-accent, #ff7a45); --on-accent: var(--set-on-accent, #0b3a2c); --ring: var(--fg); --danger: var(--red-inv); color-scheme: light; }
+.is-light .inv { color-scheme: dark; }
+:root, .ground, .inv, .sec--surface, .sec--accent {
+  --rule: color-mix(in srgb, var(--fg) 22%, transparent);
+  --rule-strong: color-mix(in srgb, var(--fg) 62%, transparent);
+  --veil: color-mix(in srgb, var(--bg) 88%, transparent);
+  --sf-bg: var(--bg); --sf-fg: var(--fg); --sf-muted: var(--muted); --sf-surface: var(--surface); --sf-accent: var(--accent); --sf-on-accent: var(--on-accent);
+  --sf-danger: var(--danger); --sf-border: var(--rule); --sf-radius: var(--corner-s); --sf-font: var(--font);
+}
+/* checkout.js reads these from the checkout's own element for Stripe's form: literal colours that suit the light half. */
+.ck { --sf-bg: var(--words); --sf-fg: var(--page); --sf-accent: var(--page); --sf-danger: var(--red-inv); }
+.sec--surface, .sec--accent, .inv, .ground { background: var(--bg); color: var(--fg); }

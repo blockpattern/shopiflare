@@ -1,0 +1,27 @@
+{
+  "name": "shopiflare",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shopiflare: the reusable store engine (Cloudflare Worker + D1). One site per install; the site lives in its own repo and depends on @shopiflare/api.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/themes && tsc -p packages/api && tsc -p demo",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check": "pnpm typecheck && pnpm check:boundaries && pnpm test",
+    "demo": "pnpm --filter @shopiflare/demo start",
+    "demo:reset": "pnpm --filter @shopiflare/demo reset",
+    "new-store": "node scripts/new-store.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261125.1",
+    "@types/node": "^26.6.11",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

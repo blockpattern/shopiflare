@@ -1,0 +1,100 @@
+/* Shared storefront styles: the parts of the interface the shared scripts build themselves (cart drawer, checkout summary, form states).
+   A theme sets the --sf-* tokens (usually from its own --set-* variables) and links this file before its own stylesheet; it can restyle any
+   class below. Every colour here comes from a token, so the theme's contrast guard (manifest `contrast`) covers what these rules draw. */
+:root {
+  --sf-bg: #fff;
+  --sf-fg: #16181d;
+  --sf-muted: #565d68;
+  --sf-surface: #f3f4f6;
+  --sf-accent: #1f5f4a;
+  --sf-on-accent: #fff;
+  --sf-danger: #b3261e;
+  --sf-border: color-mix(in srgb, var(--sf-fg) 18%, transparent);
+  --sf-radius: 6px;
+  --sf-font: system-ui, sans-serif;
+}
+[hidden] { display: none !important; }
+.sf-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.sf-cart-lock { overflow: hidden; }
+
+/* ---- cart drawer ---- */
+.sf-cart__backdrop { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--sf-fg) 45%, transparent); opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .2s; }
+.sf-cart__backdrop[data-open] { opacity: 1; visibility: visible; transition: opacity .2s ease; }
+.sf-cart__panel { position: fixed; z-index: 100; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; background: var(--sf-bg); color: var(--sf-fg); font-family: var(--sf-font); box-shadow: -1px 0 0 var(--sf-border); transform: translateX(100%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; }
+.sf-cart__panel[data-open] { transform: none; visibility: visible; transition: transform .22s ease; }
+.sf-cart__panel:focus { outline: none; }
+.sf-cart__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--sf-border); }
+.sf-cart__title { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.sf-cart__count { color: var(--sf-muted); font-weight: 400; }
+.sf-cart__close, .sf-cart__more, .sf-cart__retry, .sf-cart__remove, .sf-ck__linkbtn { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.sf-cart__close { width: 2.75rem; height: 2.75rem; margin: -.5rem -.75rem -.5rem 0; font-size: 1.75rem; line-height: 1; border-radius: var(--sf-radius); }
+.sf-cart__empty { padding: 3rem 1.5rem; }
+.sf-cart__empty p { margin: 0 0 1rem; color: var(--sf-muted); }
+.sf-cart__browse, .sf-cart__go { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem 1.25rem; font: inherit; font-weight: 600; text-decoration: none; border-radius: var(--sf-radius); background: var(--sf-accent); color: var(--sf-on-accent); }
+.sf-cart__go[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.sf-cart__msg { margin: 1rem 1.5rem 0; padding: .75rem 1rem; font-size: .9375rem; border: 1px solid var(--sf-danger); border-radius: var(--sf-radius); color: var(--sf-danger); }
+.sf-cart__msg strong { color: inherit; }
+.sf-cart__retry { text-decoration: underline; text-underline-offset: .2em; color: inherit; }
+.sf-cart__list { flex: 1; margin: 0; padding: 0 1.5rem; list-style: none; }
+.sf-cart__line { display: grid; grid-template-columns: 4.5rem 1fr; gap: 1rem; padding: 1.25rem 0; border-bottom: 1px solid var(--sf-border); }
+.sf-cart__img { width: 4.5rem; height: 4.5rem; background: var(--sf-surface); border-radius: calc(var(--sf-radius) * .66); overflow: hidden; }
+.sf-cart__img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sf-cart__top { display: flex; justify-content: space-between; gap: 1rem; }
+.sf-cart__name { font-weight: 600; }
+.sf-cart__name a { color: inherit; text-decoration: none; }
+.sf-cart__name a:hover { text-decoration: underline; }
+.sf-cart__price, .sf-cart__subtotal, .sf-ck__price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sf-cart__variant, .sf-cart__each { margin-top: .125rem; font-size: .875rem; color: var(--sf-muted); }
+.sf-cart__reason { margin-top: .25rem; font-size: .875rem; color: var(--sf-danger); }
+.sf-cart__line.is-unavailable .sf-cart__img img { opacity: .5; }
+.sf-cart__actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; }
+.sf-cart__qty { display: inline-flex; align-items: center; border: 1px solid var(--sf-border); border-radius: var(--sf-radius); }
+.sf-cart__qty button { width: 2.75rem; height: 2.75rem; font: inherit; font-size: 1.125rem; color: inherit; background: none; border: 0; cursor: pointer; }
+.sf-cart__qty button:disabled { opacity: .4; cursor: not-allowed; }
+.sf-cart__qty-n { min-width: 2rem; text-align: center; font-variant-numeric: tabular-nums; }
+.sf-cart__remove { min-height: 2.75rem; padding: 0 .25rem; font-size: .875rem; color: var(--sf-muted); text-decoration: underline; text-underline-offset: .2em; }
+.sf-cart__foot { padding: 1.25rem 1.5rem 1.5rem; border-top: 1px solid var(--sf-border); display: grid; gap: .75rem; position: sticky; bottom: 0; background: var(--sf-bg); }
+.sf-cart__row { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.0625rem; }
+.sf-cart__shipping, .sf-cart__note { margin: 0; font-size: .875rem; color: var(--sf-muted); }
+.sf-cart__more { min-height: 2.75rem; color: var(--sf-muted); text-decoration: underline; text-underline-offset: .2em; }
+.sf-cart__panel[aria-busy="true"] .sf-cart__list { opacity: .6; }
+.sf-cart__panel :is(a, button):focus-visible, [data-sf-checkout] :is(a, button):focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 2px; }
+.sf-cart__go:focus-visible, .sf-cart__browse:focus-visible { outline-color: var(--sf-fg); }
+
+/* ---- checkout summary (the lines the shopper is paying for) ---- */
+.sf-ck__list { margin: 0; padding: 0; list-style: none; }
+.sf-ck__line { display: grid; grid-template-columns: 4rem 1fr auto; gap: 1rem; align-items: start; padding: 1rem 0; border-bottom: 1px solid var(--sf-border); }
+.sf-ck__img { display: block; width: 4rem; height: 4rem; background: var(--sf-surface); border-radius: calc(var(--sf-radius) * .66); overflow: hidden; }
+.sf-ck__img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sf-ck__name { font-weight: 600; }
+.sf-ck__variant, .sf-ck__qty { font-size: .875rem; color: var(--sf-muted); }
+.sf-ck__reason, .sf-ck__notice { color: var(--sf-danger); font-size: .9375rem; }
+.sf-ck__notice { margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid var(--sf-danger); border-radius: var(--sf-radius); }
+.sf-ck__linkbtn { padding: 0; text-decoration: underline; text-underline-offset: .2em; color: inherit; min-height: 1.5rem; }
+.sf-ck__empty { margin: 0; color: var(--sf-muted); }
+.sf-ck__line.is-unavailable .sf-ck__img img { opacity: .5; }
+
+/* ---- the payment form's states ---- */
+[data-sf-checkout-embed][data-state="ready"] [data-sf-checkout-note] { display: none; }
+[data-sf-checkout-embed][data-state="loading"] [data-sf-checkout-mount],
+[data-sf-checkout-embed][data-state="idle"] [data-sf-checkout-mount],
+[data-sf-checkout-embed][data-state="off"] [data-sf-checkout-mount] { display: none; }
+[data-sf-checkout-embed][data-state="mounting"] [data-sf-checkout-mount] { min-height: 12rem; }
+
+/* ---- forms ---- */
+[data-sf-error] { margin: .25rem 0 0; font-size: .875rem; color: var(--sf-danger); }
+[data-sf-field][aria-invalid="true"] { border-color: var(--sf-danger); }
+[data-sf-form-status][data-bad] { color: var(--sf-danger); }
+[data-sf-form-error] { padding: .75rem 1rem; border: 1px solid var(--sf-danger); border-radius: var(--sf-radius); color: var(--sf-danger); }
+[data-sf-submit][aria-busy="true"] { cursor: progress; }
+/* The spam trap: present for bots, never seen or reached by people. */
+.sf-hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* ---- product page states ---- */
+label[data-out] { color: var(--sf-muted); }
+label[data-out]:not(:has(:checked)) { text-decoration: line-through; text-decoration-thickness: 1px; }
+[data-sf-add]:disabled { cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-cart__backdrop, .sf-cart__panel { transition: none; }
+}

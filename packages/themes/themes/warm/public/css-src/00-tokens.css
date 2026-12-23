@@ -1,0 +1,43 @@
+/* Warm tokens. Colours, typeface, radius and the two switches (photo frames, coloured panels) come from the owner's settings (--set-*), with defaults repeated here. Fonts are the visitor's own: nothing is downloaded. */
+:root {
+  --bg: var(--set-background, #f8f1e5);
+  --fg: var(--set-text, #3a2a1f);
+  --muted: var(--set-muted, #6a5444);
+  --surface: var(--set-surface, #f0e3cd);
+  --tint: var(--set-tint, #dfe6d0);
+  --accent: var(--set-accent, #9f4526);
+  --on-accent: var(--set-on-accent, #fffaf1);
+  --radius: var(--set-radius, 20px);
+  --display: var(--set-font, "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif);
+  --ui: ui-rounded, "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --frame: var(--set-image-frame, 1);
+  --tinted: var(--set-section-tint, 1);
+  --danger: #a3261c;
+  
+  --panel-oat: color-mix(in srgb, var(--surface) calc(var(--tinted) * 100%), transparent);
+  --panel-sage: color-mix(in srgb, var(--tint) calc(var(--tinted) * 100%), transparent);
+  --mat: calc(var(--frame) * .625rem);
+  --card-bg: color-mix(in srgb, var(--surface) calc(var(--frame) * 100%), transparent);
+  --arch-x: max(calc(var(--frame) * 50%), var(--radius));
+  --arch-y: max(calc(var(--frame) * 40%), var(--radius));
+  --arch: var(--arch-x) var(--arch-x) var(--radius) var(--radius) / var(--arch-y) var(--arch-y) var(--radius) var(--radius);
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-sm: calc(var(--radius) * .6);
+  --rule: color-mix(in srgb, var(--fg) 22%, transparent);
+  --rule-strong: color-mix(in srgb, var(--fg) 45%, transparent);
+  --shadow: 0 1px 2px color-mix(in srgb, var(--fg) 10%, transparent), 0 10px 26px -14px color-mix(in srgb, var(--fg) 38%, transparent);
+  --gutter: clamp(1.125rem, 4vw, 2.5rem);
+  --inset: clamp(.5rem, 2vw, 1.5rem);
+  --measure: 38rem;
+  --header-h: 4.25rem;
+  --sf-bg: var(--bg);
+  --sf-fg: var(--fg);
+  --sf-muted: var(--muted);
+  --sf-surface: var(--surface);
+  --sf-accent: var(--accent);
+  --sf-on-accent: var(--on-accent);
+  --sf-danger: var(--danger);
+  --sf-border: var(--rule);
+  --sf-radius: var(--radius-sm);
+  --sf-font: var(--ui);
+}

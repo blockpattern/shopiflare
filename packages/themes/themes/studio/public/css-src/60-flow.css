@@ -1,0 +1,72 @@
+/* Pages that ask for something: very large words on the page colour, and a light sheet with the form or the receipt. */
+.halves__l { padding: clamp(1.5rem, 3vw, 3rem) var(--gutter) 2.5rem; }
+.halves__r { padding: clamp(2.5rem, 4vw, 4rem) var(--gutter); }
+.halves__l .lede { margin-block: 2rem 1.5rem; }
+.flow__h { --size: min(17vw, max(4rem, 7.2vw), 9.5rem); margin-left: -.03em; }
+.flow__h2 { margin-bottom: 1.25rem; font-size: 1.75rem; letter-spacing: -.035em; }
+.flow__h + .flow__h2 { margin-top: 2.5rem; }
+.halves__r .flow__h2:not(:first-child) { margin-top: 3rem; }
+.flow__totals { padding: 1.25rem 0; }
+.flow__totals p { margin: .5rem 0 0; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-block: .25rem; font-variant-numeric: tabular-nums; }
+.row--total { font: 500 1.5rem/1.3 var(--display); letter-spacing: -.02em; }
+.row--total strong { font-weight: 600; }
+.form { max-width: 36rem; }
+.embed-box [data-sf-checkout-note] { margin: 0; padding: 1.25rem; border: 1px solid var(--rule-strong); border-radius: var(--corner-s); }
+.embed-box + noscript + p { margin-top: 1rem; }
+@media (min-width: 60em) {
+  .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: calc(100svh - var(--header-h)); }
+  .halves__l { padding-right: clamp(2rem, 5vw, 6rem); }
+  .halves__r { padding-inline: clamp(2rem, 5vw, 6rem) var(--gutter); }
+  .halves:not(.ck) .halves__l { position: sticky; top: var(--header-h); align-self: start; }
+  .halves__stick { position: sticky; top: calc(var(--header-h) + 2rem); }
+}
+
+.ord, .files { list-style: none; border-top: 1px solid var(--rule-strong); }
+.ordl, .files li { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; gap: 1.25rem; padding: 1rem 0; border-bottom: 1px solid var(--rule); }
+.files li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.ordl p, .files p { margin: 0; overflow-wrap: anywhere; }
+.ordl__img { width: 5rem; height: 5rem; overflow: hidden; background: var(--paper); isolation: isolate; }
+.ordl__img:empty { background: var(--surface); }
+.ordl__t, .files__t { font: 500 1.1875rem/1.25 var(--display); letter-spacing: -.015em; }
+.ordl__p { font-variant-numeric: tabular-nums; }
+.timeline { list-style: none; }
+.timeline li { position: relative; padding: 0 0 1.125rem 2rem; color: var(--muted); }
+.timeline li::before { content: ""; position: absolute; z-index: 1; left: 0; top: .35em; width: .875rem; height: .875rem; border: 2px solid var(--fg); border-radius: 50%; background: var(--bg); }
+.timeline li:not(:last-child)::after { content: ""; position: absolute; left: calc(.4375rem - 1px); top: .7em; bottom: -.7em; width: 2px; background: var(--rule); }
+.timeline .is-done { color: var(--fg); }
+.timeline .is-done::before { background: var(--fg); }
+.timeline .is-current { font-weight: 700; }
+.timeline .is-current::before { background: var(--accent); }
+.sent:focus { outline: none; }
+
+/* long texts */
+.sheet { padding-block: clamp(2.5rem, 5vw, 5.5rem); }
+.sheet__in { display: grid; gap: 1.5rem; }
+@media (min-width: 60em) { .sheet__in { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 6rem); } .sheet__in > .prose { grid-column: 2; grid-row: 1; } }
+
+/* a page that is only words: not found, waiting for a payment */
+.lost { display: grid; align-content: space-between; gap: 3rem; min-height: min(46rem, calc(86svh - var(--header-h))); padding-block: clamp(1.5rem, 3vw, 3rem); }
+.lost__h { --size: min(22vw, max(5rem, 13vw), 18rem); max-width: 9em; margin-left: -.03em; line-height: .88; }
+
+/* ---- the cart and the checkout lines (built by the shared scripts): the cart is a light sheet over the page ---- */
+.sf-cart__backdrop { background: color-mix(in srgb, var(--page) 60%, transparent); }
+.sf-cart__panel { width: min(32rem, 100vw); box-shadow: none; }
+.sf-cart__head { padding: 1.25rem 1.5rem 1.5rem; border: 0; }
+.sf-cart__title { font: var(--weight) 3.25rem/1 var(--display); letter-spacing: -.055em; }
+.sf-cart__close { font-size: 2.25rem; }
+.sf-cart__empty p { font: 500 1.375rem/1.3 var(--display); color: inherit; }
+.sf-cart__list { border-top: 1px solid var(--rule-strong); margin-inline: 1.5rem; padding: 0; }
+.sf-cart__line { grid-template-columns: 6.5rem 1fr; gap: 1.25rem; }
+.sf-cart__img, .sf-ck__img { width: 6.5rem; height: 6.5rem; border-radius: 0; background: var(--paper); }
+@media (max-width: 30em) { .sf-cart__line { grid-template-columns: 4.75rem 1fr; gap: 1rem; } .sf-cart__img { width: 4.75rem; height: 4.75rem; } }
+.sf-ck__line { grid-template-columns: 5rem minmax(0, 1fr) auto; }
+.sf-ck__img { width: 5rem; height: 5rem; }
+.sf-cart__name, .sf-ck__name { font: 500 1.1875rem/1.25 var(--display); letter-spacing: -.015em; overflow-wrap: anywhere; hyphens: auto; }
+.sf-cart__variant, .sf-cart__each, .sf-cart__remove, .sf-cart__shipping, .sf-cart__note, .sf-ck__variant, .sf-ck__qty { font-size: .9375rem; }
+.sf-cart__qty { border-color: var(--rule-strong); border-radius: var(--corner); }
+.sf-cart__row { font: 500 1.375rem/1.3 var(--display); }
+.sf-cart__go, .sf-cart__browse { min-height: 3.5rem; border-radius: var(--corner); font: 600 1.125rem/1.2 var(--display); }
+.sf-cart__go:not([aria-disabled="true"]):hover, .sf-cart__browse:hover { background: var(--fg); color: var(--bg); }
+.sf-cart__panel :is(a, button):focus-visible, [data-sf-checkout] :is(a, button):focus-visible { outline: 3px solid var(--ring); }
+.sf-ck__linkbtn { min-height: 2.75rem; }

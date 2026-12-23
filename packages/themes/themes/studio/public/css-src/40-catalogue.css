@@ -1,0 +1,91 @@
+/* Walls: tiles that touch, from edge to edge. The gutter lives inside each tile, so names line up with the headings above. */
+.wall, .cats { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2px; }
+.s-row { grid-column: 1 / -1; }
+.card { --in: min(var(--gutter), 1.5rem); position: relative; min-width: 0; }
+.card:nth-child(2n+1), .wall--one > .card { --in: var(--gutter); }
+.card__media { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--paper); isolation: isolate; }
+.card__blank { display: block; height: 100%; background: var(--surface); }
+.card__media .tag { position: absolute; z-index: 1; left: var(--in); bottom: 1rem; max-width: calc(100% - var(--in) - .5rem); padding: .4rem .8rem; border-radius: min(var(--corner), 1.125rem); background: var(--bg); }
+.card__badge { position: absolute; left: var(--in); top: 1rem; padding: .25rem .75rem; border-radius: var(--corner); background: var(--accent); color: var(--on-accent); font: 600 .9375rem/1.4 var(--display); }
+.card__add { position: absolute; z-index: 2; right: .5rem; top: .5rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: var(--corner); background: var(--bg); color: var(--fg); cursor: pointer; }
+.card__media .tag:has(.tag__out) { flex-wrap: wrap; row-gap: 0; }
+.card__add:hover { background: var(--accent); color: var(--on-accent); }
+.card__add:focus-visible { outline: 3px solid var(--fg); outline-offset: 0; box-shadow: 0 0 0 6px var(--bg); }
+.card__body { padding: 1rem var(--in) 2.5rem; }
+.card__title { font-size: clamp(1.125rem, .95rem + .6vw, 1.5rem); line-height: 1.15; }
+.card__link { text-decoration: none; }
+.card__link::after, .cat__link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.card:hover .card__link { text-decoration: underline; text-decoration-thickness: 1px; }
+.card__link:focus-visible, .cat__link:focus-visible { outline: none; }
+/* Two rings, one of each of the page's colours, so focus shows on the photograph and on the page. */
+.card__link:focus-visible::after, .cat__link:focus-visible::after { border: 3px solid var(--fg); box-shadow: inset 0 0 0 3px var(--bg); }
+.card__sub { margin: .25rem 0 0; color: var(--muted); }
+.wall--one .card { display: grid; }
+.wall--one .card__title { font-size: min(11vw, max(2.75rem, 5.4vw)); line-height: .98; letter-spacing: -.045em; }
+.wall--one .card__sub { margin-top: 1rem; font-size: 1.25rem; }
+@media (min-width: 48em) { .wall--one .card { grid-template-columns: 7fr 5fr; align-items: end; } .wall--one .card__media { max-height: 88svh; width: 100%; } }
+@media (min-width: 64em) {
+  .wall { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wall--set { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .wall--set > .s12 { grid-column: span 12; } .wall--set > .s6 { grid-column: span 6; } .wall--set > .s4 { grid-column: span 4; } .wall--set > .s3 { grid-column: span 3; }
+  .card { --in: 1.75rem !important; }
+  .card__add { right: 1rem; top: auto; bottom: .75rem; }
+  .tag__out { padding-left: .5rem; border-left: 1px solid var(--rule-strong); }
+  .card__media .tag { max-width: calc(100% - 6.75rem); }
+  .s6 .card__title { font-size: 2.25rem; letter-spacing: -.035em; }
+}
+
+/* categories: pictures with their name on them, or (without pictures) just the names, very large */
+.cat { --in: min(var(--gutter), 1.75rem); position: relative; min-width: 0; }
+.cats .cat { padding-bottom: 2.5rem; }
+.cats .cat > :not(.cat__media) { margin-inline: var(--in); }
+.cat__media { aspect-ratio: 4 / 5; margin-bottom: 1rem; overflow: hidden; background: var(--paper); isolation: isolate; }
+.s-row .cat__media { aspect-ratio: 1; }
+.cat__h { font-size: clamp(1.625rem, 1rem + 2.4vw, 3.5rem); letter-spacing: -.04em; overflow-wrap: anywhere; }
+.cat__link { text-decoration: none; }
+.cat:hover .cat__link { text-decoration: underline; text-decoration-thickness: 2px; }
+.cat__n { margin: .375rem 0 0; }
+.names { list-style: none; border-bottom: 1px solid var(--rule); }
+.names .cat { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: clamp(.75rem, 1.6vw, 1.5rem) var(--gutter); border-top: 1px solid var(--rule); }
+.names .cat__h { font-size: clamp(2.5rem, 1rem + 7.2vw, 8rem); line-height: 1; letter-spacing: -.055em; }
+.names .cat__n { flex: none; }
+.names .cat:hover { background: var(--fg); color: var(--bg); }
+.names .cat:hover .cat__link { text-decoration: none; }
+@media (min-width: 64em) { .cats { grid-template-columns: repeat(12, minmax(0, 1fr)); } .cats .s12 .cat__media { aspect-ratio: 21 / 9; } .cats .s6 .cat__media { aspect-ratio: 1; } .cats .s4 .cat__media { aspect-ratio: 4 / 5; } }
+
+/* page tops */
+.head { padding-block: clamp(1.5rem, 3vw, 3rem) clamp(1.75rem, 3.5vw, 3.5rem); }
+.head__h { --size: min(18vw, max(4.5rem, 10vw), 13rem); margin-left: -.03em; }
+.head__p { margin-top: 1.5rem; font-size: 1.1875rem; }
+.head__n { margin: 1rem 0 0; font-size: 1.0625rem; }
+.head--pic { position: relative; display: flex; align-items: flex-end; min-height: clamp(24rem, 46vw, 44rem); padding: 0; overflow: hidden; }
+.head__media { position: absolute; inset: 0 0 5rem; background: var(--surface); }
+.head__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.head__words { position: relative; width: 100%; padding-bottom: 1.25rem; background: linear-gradient(to top, var(--bg) 5.5rem, var(--veil) max(6.5rem, calc(100% - 5rem)), transparent); }
+/* The picture may be a wide scene or one square product photo, so on wide screens it gets a frame that suits both, beside the words. */
+@media (min-width: 48em) {
+  .head--pic { min-height: clamp(20rem, 42vw, 30rem); }
+  .head--pic::before { display: none; }
+  .head__media { inset: 0 0 0 54%; }
+  .head__words { width: 54%; padding: 3rem 0 2.5rem; background: none; }
+}
+.head--pic + .catalogue .tools { padding-top: 1.5rem; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: .5rem 1.5rem; }
+.pills { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }
+.pill { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .375rem 1.125rem; border: 1px solid var(--rule-strong); border-radius: min(var(--corner), 1.375rem); font: 500 1rem/1.2 var(--display); text-decoration: none; }
+.pill:hover { border-color: var(--fg); }
+.pill[aria-current], .pill--opt:has(input:checked) { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.pill[aria-current] .muted { color: inherit; }
+.sort { display: flex; align-items: center; gap: .75rem; }
+.sort label { white-space: nowrap; }
+.sort .field { min-height: 2.75rem; padding-block: .25rem; }
+.more { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; padding: 1rem var(--gutter) 0; }
+.more [role="alert"] { flex-basis: 100%; margin: 0; text-align: center; color: var(--danger); }
+.empty { padding-block: 3rem 5rem; font: var(--weight) clamp(1.5rem, 3vw, 2.5rem)/1.2 var(--display); letter-spacing: -.03em; }
+
+/* Movement only when somebody points at something. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .wall .photo, .cats .photo { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+  .card:hover .photo, .cat:hover .photo { transform: scale(1.035); }
+  .btn, .names .cat { transition: background-color .15s, color .15s; }
+}

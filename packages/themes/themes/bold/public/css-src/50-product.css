@@ -1,0 +1,65 @@
+/* Product page: oversized pictures in a mosaic beside a boxed buying panel. On a phone the pictures are a swipeable strip. */
+.pdp__grid { display: grid; gap: 2rem; padding-block: 1.5rem 3.5rem; }
+.pdp__strip { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; margin-inline: calc(var(--gutter) * -1); padding: .25rem var(--gutter) calc(var(--sh) + .5rem); scrollbar-width: thin; }
+.pdp__item { flex: 0 0 86%; margin: 0; scroll-snap-align: center; background: var(--surface); overflow: hidden; box-shadow: var(--s1) var(--s1) 0 var(--fg); }
+.pdp__img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: var(--fit); }
+.pdp__item--video .media-video, .pdp__item--video .embed { display: block; width: 100%; }
+.pdp__blank { aspect-ratio: 1 / 1; background: var(--surface); }
+.pdp__strip:focus-visible { outline-offset: -3px; }
+.pdp__buy { min-width: 0; }
+.pdp__panel { padding: clamp(1.25rem, 1rem + 1.5vw, 2rem); background: var(--bg); box-shadow: var(--s2) var(--s2) 0 var(--fg); }
+.crumb { margin-bottom: 1.25rem; font-size: .9375rem; font-weight: 700; color: var(--muted); }
+.crumb a { color: var(--muted); }
+.crumb a:hover { color: var(--fg); }
+.pdp__h { font-size: clamp(2.25rem, 1.2rem + 3.6vw, 4rem); line-height: .95; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.pdp__sub { margin: .875rem 0 0; font-size: 1.1875rem; font-weight: 600; color: var(--muted); }
+.pdp__price { display: inline-block; margin: 1.5rem 0 0; padding: .1em .4em; background: var(--accent); color: var(--on-accent); border: var(--bw) solid var(--fg); border-radius: calc(var(--radius) * .6); font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.5rem); font-weight: 900; line-height: 1.1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; box-shadow: var(--s1) var(--s1) 0 var(--fg); }
+.pdp__highlights { list-style: none; margin: 1.5rem 0 0; }
+.pdp__highlights li { position: relative; margin-bottom: .5rem; padding-left: 1.75rem; font-weight: 700; }
+.pdp__highlights li::before { content: ""; position: absolute; left: 0; top: .4em; width: .875rem; height: .875rem; background: var(--accent); border: 2px solid var(--fg); }
+.pdp__form { margin-top: 1.75rem; padding-top: 1.75rem; border-top: var(--bw) solid var(--fg); }
+.opt { margin: 0 0 1.5rem; padding: 0; border: 0; min-width: 0; }
+.opt legend { padding: 0; margin-bottom: .625rem; font-size: 1.0625rem; font-weight: 900; }
+.opt__list { display: flex; flex-wrap: wrap; gap: .625rem; }
+.chip { position: relative; cursor: pointer; }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chip span { display: inline-flex; align-items: center; min-height: 3rem; padding: .25rem 1.125rem; border: var(--bw) solid var(--fg); border-radius: var(--radius); background: var(--bg); color: var(--fg); font-weight: 800; }
+.chip:hover span { background: var(--surface); }
+.chip:has(input:checked) span { background: var(--fg); color: var(--bg); box-shadow: var(--s4) var(--s4) 0 var(--accent); }
+.chip[data-out]:not(:has(input:checked)) span { color: var(--muted); border-style: dashed; }
+.chip:has(input:focus-visible) span { outline: 3px solid var(--focus); outline-offset: 3px; }
+.pdp__buyrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; padding-right: var(--sh); }
+.qty label { display: block; margin-bottom: .375rem; font-size: 1.0625rem; font-weight: 900; }
+.qty__ctl { display: inline-flex; align-items: center; background: var(--bg); }
+.qty__ctl button { width: 3rem; height: 3.25rem; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1.5rem; font-weight: 900; cursor: pointer; }
+.qty__ctl button:hover { background: var(--accent); color: var(--on-accent); }
+.qty__ctl input { width: 3rem; height: 3.25rem; border: 0; border-inline: var(--bw) solid var(--fg); background: none; color: var(--fg); font: inherit; font-size: 1.125rem; font-weight: 800; text-align: center; -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
+.qty__ctl input::-webkit-outer-spin-button, .qty__ctl input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pdp__meta { margin: 1.25rem 0 0; font-size: .9375rem; font-weight: 700; }
+[data-sf-availability] { display: inline-block; padding: .125rem .625rem; border: var(--bw) solid var(--fg); border-radius: calc(var(--radius) * .6); background: var(--surface); color: var(--fg); font-weight: 800; }
+[data-sf-availability][data-state="out"] { background: var(--bg); color: var(--muted); border-style: dashed; }
+.pdp__note { margin: 1.25rem 0 0; font-weight: 600; }
+.plain-facts { margin: 1.75rem 0 .75rem; background: var(--bg); overflow: hidden; }
+.plain-facts > div { display: grid; gap: .125rem 1.5rem; padding: .875rem 1rem; }
+.plain-facts > div + div { border-top: var(--bw) solid var(--fg); }
+.plain-facts dt { font-weight: 900; }
+.plain-facts dd { margin: 0; }
+.plain-facts + .small { margin-top: .5rem; }
+.plain-facts--inline { margin-top: 1.5rem; }
+.pdp__panel .plain-facts { margin-bottom: 0; }
+.specs { margin: 0; background: var(--bg); max-width: 52rem; overflow: hidden; }
+.specs > div { display: grid; gap: .125rem 2rem; padding: .875rem 1rem; }
+.specs > div + div { border-top: 2px solid var(--fg); }
+.specs dt { font-weight: 800; color: var(--muted); }
+.specs dd { margin: 0; font-weight: 700; }
+.acc__item > .specs { margin: 0 1.25rem 1.25rem; padding: 0; }
+@media (min-width: 40em) {
+  .plain-facts > div, .specs > div { grid-template-columns: minmax(7rem, 1fr) 3fr; }
+}
+@media (min-width: 60em) {
+  .pdp__grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 3rem; padding-block: 2.5rem 4.5rem; align-items: start; }
+  .pdp__strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; overflow: visible; margin-inline: 0; padding: 0 var(--sh) var(--sh) 0; scroll-snap-type: none; }
+  .pdp__item { flex: none; }
+  .pdp__item:first-child, .pdp__item:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .pdp__buy { position: sticky; top: calc(var(--header-h) + 1.5rem); align-self: start; padding: 0 calc(var(--sh) * 1.5) calc(var(--sh) * 1.5) 0; }
+}

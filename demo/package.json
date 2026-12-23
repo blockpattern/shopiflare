@@ -1,0 +1,21 @@
+{
+  "name": "@shopiflare/demo",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "A small local store to try Shopiflare: the storefront, the admin, and the theme picker. Not for production.",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "start": "node run.mjs",
+    "reset": "node run.mjs --reset"
+  },
+  "dependencies": {
+    "@shopiflare/api": "workspace:*",
+    "@shopiflare/shared": "workspace:*",
+    "@shopiflare/themes": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "wrangler": "^4.168.0"
+  }
+}

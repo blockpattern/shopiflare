@@ -1,0 +1,15 @@
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Raw photos stay local (media-inbox keeps its folder structure)
+media-inbox/*/*
+!media-inbox/*/.gitkeep
+packages/api/test/.guide/

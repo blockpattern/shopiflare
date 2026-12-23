@@ -1,0 +1,65 @@
+/* Shared patterns used by every screen. One definition each: do not restyle these per screen (docs/admin-ui-patterns.md). */
+.tab-n{color:var(--mu);font-weight:600;font-variant-numeric:tabular-nums}.tab.on .tab-n{color:var(--ink)}
+/* Figure tiles (statTile). `.kpis` is the row of them: four across, `.k3` three across. */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpi-c{position:relative;gap:6px;padding:16px 18px;min-height:110px;align-content:start}
+.kpi-c .lab{font-size:14px;font-weight:600;color:var(--mu)}
+.kpi-vr{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.kpi-c .val{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2;white-space:nowrap}
+.kpi-sp{line-height:0;flex:none}
+.kpi-c .dl{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px;font-weight:600;color:var(--mu)}
+.kpi-c.on{box-shadow:inset 0 3px 0 var(--ch-1)}.kpi-c.on .lab{color:var(--ink)}
+@media (max-width:1100px){.kpis,.kpis.k3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.kpis,.kpis.k3{grid-template-columns:minmax(0,1fr)}.kpi-c{min-height:0}}
+.kpi-c.btn{text-align:left;font:inherit;color:inherit;text-decoration:none;cursor:pointer;width:100%}
+.kpi-c.btn:hover{background:var(--hov)}
+.kpi-c.btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.kpi-c.warn{border-left:3px solid var(--y-fg)}.kpi-c.bad{border-left:3px solid var(--r-fg)}.kpi-c.ok{border-left:3px solid var(--g-fg)}
+.cc{display:inline-block;padding:2px 6px;border-radius:6px;background:var(--bg);color:var(--ink);font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.ext{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--bd);text-underline-offset:4px;white-space:nowrap}
+.ext:hover{text-decoration-color:var(--ink)}
+.cpy{padding:2px 6px;min-height:28px}
+/* Segmented control (one choice of a few): <div class="seg" role="group"> of buttons with aria-pressed. */
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:var(--surf)}
+.seg button{padding:7px 14px;font:600 14px "Inter",sans-serif;background:var(--surf);color:var(--ink2);border:0;border-left:1px solid var(--bd);cursor:pointer;min-height:36px}
+.seg button:first-child{border-left:0}
+.seg button:hover:not(:disabled):not([aria-pressed="true"]){background:var(--hov)}
+.seg button[aria-pressed="true"],.seg button[aria-checked="true"]{background:var(--ink);color:var(--on-ink)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.seg button:focus-visible{outline-offset:-3px}
+@media (max-width:560px){.seg{width:100%}.seg button{flex:1;min-width:0}}
+/* Search and filter bar: `.bar` > `input.in[type=search]` then `<select>`s. */
+.bar .in{width:auto;flex:0 1 auto}
+.bar input[type=search]{flex:1 1 260px;max-width:340px}
+/* Panel header: title left, actions right. */
+.pn-h{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.pn-h h2{margin:0}
+.pg-sub{margin:-8px 0 0;font-size:14px}.col:has(.ph-actions [data-save]) .pg-sub{margin-top:0}
+.sr,.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Tables on a phone: one card per row, each value labelled by its column (lib/stack.js sets data-label). */
+@media (max-width:640px){
+ .tb.stk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .tb.stk,.tb.stk tbody{display:block;width:100%}
+ .tb.stk tr{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+ .tb.stk tr:last-child{border-bottom:0}
+ .tb.stk td,.tb.stk td:first-child,.tb.stk td:last-child,.pn.flush .tb.stk td,.pn.flush .tb.stk td:last-child{display:block;padding:0;border:0;min-width:0;width:auto;text-align:left;white-space:normal}
+ .tb.stk td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:13px;font-weight:600;color:var(--mu)}
+ .tb.stk tr:has(.cbx-c){grid-template-columns:28px minmax(0,1fr);column-gap:8px}
+ .tb.stk tr:has(.cbx-c) td{grid-column:2}
+ .tb.stk tr:has(.cbx-c) td.cbx-c{grid-column:1;grid-row:1;width:auto}
+ .tb.stk tbody th{display:block;width:auto;padding:0;border:0;background:none;white-space:normal;font-size:14px}
+ .tb.stk td .b{max-width:100%}
+ .tb.stk tr.click:hover td{background:none}
+}
+/* A screen root that is a grid must not grow to its widest child (a row of tabs, a wide chip): one shrinkable column. */
+:where(.outlet>*){grid-template-columns:minmax(0,1fr)}
+/* Callout: a note inside a panel. Tones: ok, warn, bad, info (default grey). */
+.callout{display:flex;gap:10px;align-items:flex-start;border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.5}
+.callout svg{flex:none;margin-top:2px}.callout>.b{margin-left:auto;flex:none;align-self:center}
+.callout.ok{background:var(--g-bg);color:var(--g-fg)}.callout.bad{background:var(--r-bg);color:var(--r-fg)}.callout.warn{background:var(--y-bg);color:var(--y-fg)}
+.callout.info{background:var(--hov);border:1px solid var(--line);color:var(--ink)}
+.callout ul{margin:6px 0 0;padding-left:18px}.callout li{margin:2px 0}
+.callout a,.callout button.lnk{color:inherit;font-weight:700}
+/* One-line note beside a filter bar. */
+.bar-note{font-size:13px;align-self:center}
+.nw{white-space:nowrap}
