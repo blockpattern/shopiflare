@@ -11,6 +11,8 @@ import { fetchQuote } from "./cart-store.js";
 const read = (storage, key) => { try { return storage ? storage.getItem(key) : null; } catch { return null; } };
 const write = (storage, key, value) => { try { if (storage) { if (value) storage.setItem(key, value); else storage.removeItem(key); } } catch { /* storage is blocked: the code lasts for this page only */ } };
 
+const tidy = (code) => code.replace(/\s+/g, "").toUpperCase(); // as the engine does
+
 /** After a paid order: nothing of it is left to use. */
 export function forgetCodes(local, session) { write(local, STORAGE.checkoutId, ""); write(session, STORAGE.codes, ""); }
 
@@ -75,19 +77,19 @@ export function initCodes(root, { fetchFn, local, session, cart, money, onChange
     codes = quote.codes ? quote.codes.applied.map((a) => a.code) : [];
     save(text); // read again if the page loads again
     say(text);
-    if (!onChange(quote)) save();
+    if (!onChange(quote)) { save(); say(text); }
   }
   async function apply() {
     const typed = field.value.trim();
     if (!typed) { say(TEXT.codeEmpty, true); field.focus(); return; }
     if (button.disabled) return;
-    const had = codes.length;
     const res = await ask([...codes, typed]);
     if (!res.ok) { say(res.error === "http_429" ? TEXT.codeTooMany : TEXT.network, true); field.focus(); return; }
     const got = res.quote.codes;
-    if (!got || got.applied.length <= had) { say(got && got.problems.length ? got.problems[got.problems.length - 1].message : codes.length ? TEXT.codeInUse : TEXT.codeFailed, true); field.focus(); return; }
+    // Not by counting: a code that covers more can make a gift card unnecessary.
+    if (!got || codes.some((c) => tidy(c) === tidy(typed)) || !got.applied.some((a) => tidy(a.code) === tidy(typed))) { say(got && got.problems.length ? got.problems[got.problems.length - 1].message : codes.length ? TEXT.codeInUse : TEXT.codeFailed, true); field.focus(); return; }
     field.value = "";
-    take(res.quote, got.note || TEXT.codeApplied);
+    take(res.quote, got.note || (got.problems.length ? got.problems[0].message : TEXT.codeApplied));
   }
   async function remove(code) {
     const res = await ask(codes.filter((c) => c !== code));
@@ -103,6 +105,8 @@ export function initCodes(root, { fetchFn, local, session, cart, money, onChange
     /** What came back with a new payment form. */
     started(res) { checkoutId = res.checkoutId || ""; write(local, STORAGE.checkoutId, checkoutId); },
     /** The engine refused a code when the payment form was asked for. */
+    /** Too many wrong codes from here: this page goes on without codes. They are kept for the next one. */
+    paused() { codes = []; say(TEXT.codeTooMany, true); },
     refused(res) { codes = codes.filter((c) => c !== res.badCode); save(); say(res.message || TEXT.codeFailed, true); },
   };
 }

@@ -29,6 +29,8 @@ export type WebhookHandlers = Record<string, WebhookHandler>;
  */
 const MUST_HANDLE = new Set(["checkout.session.completed"]);
 
+const endedWithoutPayment: WebhookHandler = async (event, env) => (typeof event.data.object["id"] === "string" ? expiredStatements(env, event.data.object["id"]) : []);
+
 /** Event handlers. Both events create the order through the same idempotent function (see services/orders.ts). */
 export const DEFAULT_HANDLERS: WebhookHandlers = {
   "checkout.session.completed": handleCheckoutPaid,
@@ -38,7 +40,9 @@ export const DEFAULT_HANDLERS: WebhookHandlers = {
   "charge.dispute.created": handleDisputeCreated,
   "refund.failed": handleRefundFailed,
   // Optional: without it, the hourly cron asks Stripe how a checkout with a code ended. Name checked 2026-12-24 (see services/stripe-sessions.ts).
-  "checkout.session.expired": async (event, env) => (typeof event.data.object["id"] === "string" ? expiredStatements(env, event.data.object["id"]) : []),
+  "checkout.session.expired": endedWithoutPayment,
+  // A delayed payment method that did not come through. Name checked 2026-12-24 (docs.stripe.com/checkout/fulfillment). The store asks for cards only, so it should not happen.
+  "checkout.session.async_payment_failed": endedWithoutPayment,
 };
 
 const PROVIDER = "stripe";

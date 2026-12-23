@@ -244,7 +244,7 @@ Informational: prices stay tax-inclusive and no Stripe Tax is used; this drives 
 -> `{ "emails": { "sendingConfigured": false, "templates": {...} }, "note": "Templates are stored; sending email is not implemented yet." }`
 ### `GET /api/admin/settings/status`
 `{ "stripe": { "secretKey": "set" | "missing", "mode": "test" | "live" | "unknown", "webhookSecret": "set" | "missing", "webhookUrl": "https://<domain>/api/stripe/webhook",
-   "events": ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "charge.dispute.created", "refund.failed", "checkout.session.expired"], "lastEvent": {...} | null },
+   "events": ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "charge.refunded", "charge.dispute.created", "refund.failed", "checkout.session.expired"], "lastEvent": {...} | null },
   "access": { "configured": true, "hostname": "admin.example.com", "devBypass": false },
   "media": { "bound": true, "baseUrl": null }, "environment": "production" | null }`. Secrets are never returned.
 

@@ -4,6 +4,7 @@ import { newId } from "./audit.ts";
 import { MAX_GIFT_CARDS } from "../stripe/cart-metadata.ts";
 import { CheckoutError } from "./checkout.ts";
 import { cardCode } from "./gift-cards.ts";
+import { tryCodes } from "./storefront-ratelimit.ts";
 import { endSession, stripeCall } from "./stripe-sessions.ts";
 
 // Codes at the checkout: what a discount code or a gift card takes off, holding it while Stripe's session is open, and turning that into a use when it is paid.
@@ -120,6 +121,8 @@ interface CardRow {
   held: number;
 }
 
+const IN_USE = "That gift card is being used for another payment right now. Try again in a few minutes.";
+
 /** Works out what the codes take off. Writes nothing. Four queries at most. */
 export async function priceCodes(env: Env, input: PriceInput): Promise<CodeTotals> {
   const brandId = getBrandId(env);
@@ -193,43 +196,56 @@ export async function priceCodes(env: Env, input: PriceInput): Promise<CodeTotal
     discount = { kind: "discount", id: row.id, code, label: `Discount (${code})`, amountMinor: off };
   }
 
-  // Gift cards pay for the goods after the discount, in the order they were typed.
-  const paying: AppliedCode[] = [];
-  let due = goodsTotal - (discount?.amountMinor ?? 0);
-  for (const { code, row } of typedCards) {
-    const free = input.strict ? Math.max(0, row.balance_minor - row.held) : row.balance_minor;
-    const amountMinor = Math.min(free, due);
-    if (due === 0) problems.push({ code, error: "not_needed", message: "Your order is covered already, so that gift card is not needed." });
-    else if (amountMinor === 0) problems.push({ code, error: "in_use", message: "That gift card is being used for another payment right now. Try again in a few minutes." });
-    else {
-      paying.push({ kind: "gift_card", id: row.id, code, label: `Gift card ending ${row.last4}`, amountMinor });
-      due -= amountMinor;
-    }
-  }
-
-  // A card payment cannot be tiny. Leave a little on the last gift cards, so that what is left to pay is enough for one.
   const smallest = minimumCharge(input.currency, cur.rate_micro);
-  const left = subtotal - (discount?.amountMinor ?? 0) - paying.reduce((s, a) => s + a.amountMinor, 0);
-  let short = left > 0 && left < smallest ? smallest - left : 0;
-  let note: string | undefined;
-  if (short > 0 && short < paying.reduce((s, a) => s + a.amountMinor, 0)) {
-    note = `${money(short)} stays on your gift card, because card payments start at ${money(smallest)}.`;
+  const why = `the smallest card payment we can take is ${money(smallest)}`;
+  /**
+   * Gift cards pay for the goods after the discount, in the order they were typed. A card payment cannot be tiny, so a little stays on the last cards when that
+   * makes what is left big enough. Null when no choice of cards does.
+   */
+  const pay = (off: number): { paying: AppliedCode[]; problems: CodeProblem[]; note?: string } | null => {
+    const paying: AppliedCode[] = [];
+    const wrong: CodeProblem[] = [];
+    let due = goodsTotal - off;
+    for (const { code, row } of typedCards) {
+      const free = input.strict ? Math.max(0, row.balance_minor - row.held) : row.balance_minor;
+      const amountMinor = Math.min(free, due);
+      if (due === 0) wrong.push({ code, error: "not_needed", message: `Your order is covered already, so the gift card ending ${row.last4} is not needed.` });
+      else if (amountMinor === 0) wrong.push({ code, error: "in_use", message: IN_USE });
+      else {
+        paying.push({ kind: "gift_card", id: row.id, code, label: `Gift card ending ${row.last4}`, amountMinor });
+        due -= amountMinor;
+      }
+    }
+    const byCards = paying.reduce((s, a) => s + a.amountMinor, 0);
+    const left = subtotal - off - byCards;
+    let short = left > 0 && left < smallest ? smallest - left : 0;
+    if (short === 0) return { paying, problems: wrong };
+    if (short > byCards) return null;
+    const stays = short;
     for (let i = paying.length - 1; short > 0; i--) {
       const less = Math.min(short, paying[i]!.amountMinor);
       paying[i]!.amountMinor -= less;
       short -= less;
-      if (paying[i]!.amountMinor === 0) problems.push({ code: paying.splice(i, 1)[0]!.code, error: "not_needed", message: note });
+      if (paying[i]!.amountMinor === 0) wrong.push({ code: paying[i]!.code, error: "not_needed", message: `The ${paying.pop()!.label.replace("Gift", "gift")} is not used, because ${why}.` });
     }
-  }
-  if (short > 0 && (discount || paying.length > 0)) {
-    problems.push({ code: (discount ?? paying[0]!).code, error: "too_small", message: `That code would leave ${money(left)} to pay, and card payments start at ${money(smallest)}. Add something to your cart to use it.` });
+    return { paying, problems: wrong, ...(paying.length > 0 ? { note: `${money(stays)} stays on your gift card, because ${why}.` } : {}) };
+  };
+  let found = pay(discount?.amountMinor ?? 0);
+  if (!found && discount) {
+    problems.push({ code: discount.code, error: "too_small", message: `With that code too little is left to pay: ${why}. Add something to your cart to use it.` });
     discount = null;
-    paying.length = 0;
+    found = pay(0);
   }
+  if (!found) for (const c of typedCards) problems.push({ code: c.code, error: "too_small", message: `With that gift card too little is left to pay: ${why}. Add something to your cart to use it.` });
+  const { paying, note } = found ?? { paying: [], note: undefined };
+  problems.push(...(found?.problems ?? []));
   const discountMinor = (discount as AppliedCode | null)?.amountMinor ?? 0;
   const giftCardMinor = paying.reduce((s, a) => s + a.amountMinor, 0);
   return { applied: [...(discount ? [discount as AppliedCode] : []), ...paying], problems, discountMinor, giftCardMinor, totalMinor: subtotal - discountMinor - giftCardMinor, ...(note ? { note } : {}) };
 }
+
+/** Codes somebody could be guessing at. A real code that just does not fit this cart is not one. */
+export const failedCodes = (problems: readonly CodeProblem[]): number => problems.filter((p) => p.error === "not_found" || p.error === "not_started" || p.error === "ended" || p.error === "used_up").length;
 
 async function usedBefore(env: Env, codeId: string, email: string): Promise<{ order_id: string; number: number | null } | null> {
   return env.DB.prepare(
@@ -299,6 +315,24 @@ async function takeOver(env: Env, cardId: string, fetchImpl?: typeof fetch): Pro
   }
 }
 
+/**
+ * A card was switched off: checkouts that hold money of it are closed at Stripe, so they cannot pay with it any more. The answer is what is still held after
+ * that: `paid` in checkouts that Stripe says are complete (their order is on its way), `unknown` where Stripe could not say or there were too many to ask.
+ */
+export async function closeCardCheckouts(env: Env, cardId: string, fetchImpl?: typeof fetch): Promise<{ paidMinor: number; unknownMinor: number }> {
+  const held = env.DB.prepare("SELECT checkout_id AS c, stripe_session_id AS s, amount_minor AS a FROM gift_card_holds WHERE brand_id = ? AND card_id = ? AND state = 'held' ORDER BY rowid LIMIT 100").bind(getBrandId(env), cardId);
+  const rows = (await held.all<{ c: string; s: string | null; a: number }>()).results;
+  const paid = new Set<string>();
+  for (const r of rows.slice(0, 10)) {
+    if (!r.s) await env.DB.batch(releaseStatements(env, "checkout_id", r.c)); // it finds its hold gone, and gets no payment form
+    else if ((await settle(env, r.s, fetchImpl)) === "complete") paid.add(r.c);
+  }
+  if (rows.length === 0) return { paidMinor: 0, unknownMinor: 0 };
+  const still = (await held.all<{ c: string; a: number }>()).results;
+  const sum = (list: { a: number }[]): number => list.reduce((n, x) => n + x.a, 0);
+  return { paidMinor: sum(still.filter((x) => paid.has(x.c))), unknownMinor: sum(still.filter((x) => !paid.has(x.c))) };
+}
+
 export interface CheckoutCodes {
   checkoutId: string;
   /** Adds the coupon and our metadata to the session's parameters. */
@@ -309,7 +343,7 @@ export interface CheckoutCodes {
 }
 
 /** Holds the codes for one new Checkout Session. Null when there is nothing to take off. */
-export async function startCodes(env: Env, input: PriceInput & { replaces?: string | null; expiresAt: number; fetchImpl?: typeof fetch }): Promise<CheckoutCodes | null> {
+export async function startCodes(env: Env, input: PriceInput & { replaces?: string | null; expiresAt: number; /** Given for a shopper's own request: wrong codes are then counted. */ request?: Request | undefined; fetchImpl?: typeof fetch }): Promise<CheckoutCodes | null> {
   if (input.replaces) await replaceCheckout(env, input.replaces, input.fetchImpl);
   if (input.codes.length === 0) return null;
   const brandId = getBrandId(env);
@@ -318,7 +352,10 @@ export async function startCodes(env: Env, input: PriceInput & { replaces?: stri
     throw new CheckoutError("code_problem", 409, p.message, { code: p.code, message: p.message });
   };
 
+  const tries = input.request ? await tryCodes(env, input.request, input.codes.length) : null;
+  if (input.request && !tries) throw new CheckoutError("rate_limited", 429, "too many tries");
   let totals = await priceCodes(env, input);
+  await tries?.giveBack(input.codes.length - failedCodes(totals.problems));
   for (let attempt = 0; ; attempt++) {
     if (totals.problems[0]) refuse(totals.problems[0]);
     // The condition is part of the insert, so two shoppers cannot both take the last use.
@@ -339,7 +376,7 @@ export async function startCodes(env: Env, input: PriceInput & { replaces?: stri
     await env.DB.batch(releaseStatements(env, "checkout_id", checkoutId));
     if (attempt > 0) {
       const card = missed[0]!.kind === "gift_card";
-      refuse({ code: missed[0]!.code, error: card ? "in_use" : "used_up", message: card ? "That gift card is being used for another payment right now. Try again in a few minutes." : "Others are using the last of that code right now. Try again in an hour." });
+      refuse({ code: missed[0]!.code, error: card ? "in_use" : "used_up", message: card ? IN_USE : "Others are using the last of that code right now. Try again in an hour." });
     }
     for (const m of missed) {
       if (m.kind === "gift_card") await takeOver(env, m.id, input.fetchImpl);
@@ -449,14 +486,15 @@ export async function codesPlan(env: Env, order: { id: string; metadata: unknown
     const rows = new Map(
       (
         await env.DB.prepare(
-          "SELECT g.id, g.balance_minor, (SELECT h.state FROM gift_card_holds h WHERE h.checkout_id = ? AND h.card_id = g.id) AS state, " +
+          "SELECT g.id, g.balance_minor, g.active, (SELECT h.state FROM gift_card_holds h WHERE h.checkout_id = ? AND h.card_id = g.id) AS state, " +
             "(SELECT COALESCE(SUM(h.amount_minor), 0) FROM gift_card_holds h WHERE h.brand_id = g.brand_id AND h.card_id = g.id AND h.state = 'held' AND h.checkout_id != ?) AS others FROM gift_cards g WHERE g.brand_id = ? AND g.id IN (SELECT value FROM json_each(?))",
-        ).bind(checkoutId, checkoutId, brandId, JSON.stringify(giftCards.map((c) => c.id))).all<{ id: string; balance_minor: number; state: string | null; others: number }>()
+        ).bind(checkoutId, checkoutId, brandId, JSON.stringify(giftCards.map((c) => c.id))).all<{ id: string; balance_minor: number; active: number; state: string | null; others: number }>()
       ).results.map((r) => [r.id, r]),
     );
     for (const c of giftCards) {
       const row = rows.get(c.id);
       // Normally the money was held for this payment. If the hold was gone (it should not be, except after a restored backup), take what nobody else holds.
+      if (row && row.active !== 1) reasons.push(`the gift card ending ${c.code} was switched off before this order was paid with it`);
       const free = !row ? 0 : row.state === "held" ? row.balance_minor : Math.max(0, row.balance_minor - row.others);
       const take = Math.min(c.amountMinor, free);
       if (take < c.amountMinor) reasons.push(`the gift card ending ${c.code} was to pay ${money(c.amountMinor)}, but only ${money(take)} could be taken from it`);
@@ -481,7 +519,7 @@ export async function codesPlan(env: Env, order: { id: string; metadata: unknown
   return { reasons, statements };
 }
 
-/** `checkout.session.expired`: nobody can pay it any more. */
+/** `checkout.session.expired` and `checkout.session.async_payment_failed`: nobody can pay it any more. */
 export function expiredStatements(env: Env, sessionId: string): D1PreparedStatement[] {
   return releaseStatements(env, "stripe_session_id", sessionId);
 }

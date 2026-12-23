@@ -100,7 +100,7 @@ export interface OrderItemSupplier {
  * `giftCards` is there only when the order was paid with one or bought one: { used, sold }, with last characters, never codes.
  * Seven queries at most (order, items, events, batch, sources, files), all brand-scoped; sources come in one set-based query.
  */
-export async function getOrder(env: Env, orderId: string) {
+export async function getOrder(env: Env, orderId: string, who: { owner: boolean } = { owner: true }) {
   const brandId = getBrandId(env);
   const order = await env.DB.prepare("SELECT * FROM orders WHERE brand_id = ? AND id = ?").bind(brandId, orderId).first<Record<string, unknown>>();
   if (!order) throw new OrderError("not_found", "order not found");
@@ -141,7 +141,8 @@ export async function getOrder(env: Env, orderId: string) {
   return {
     ...(files ? { files } : {}),
     ...(giftCards ? { giftCards } : {}),
-    order: { ...order, exportBatch: batch ? { id: batch.id, kind: batch.kind, fileName: batch.file_name, createdAt: batch.created_at } : null },
+    // These two open the customer's own order page, which shows gift card codes. Codes are money, so on such an order only the owner gets them.
+    order: { ...order, ...(!who.owner && itemRows.results.some((i) => i["gift_card"] === 1) ? { public_token: null, stripe_session_id: null } : {}), exportBatch: batch ? { id: batch.id, kind: batch.kind, fileName: batch.file_name, createdAt: batch.created_at } : null },
     items,
     events: events.results,
   };

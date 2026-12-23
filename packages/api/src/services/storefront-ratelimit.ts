@@ -24,7 +24,7 @@ export const RULES = {
   signup: { bucket: "signup", limit: 5, windowSeconds: 600 },
   // Generous: a download manager asks for a file in many parts.
   download: { bucket: "download", limit: 120, windowSeconds: 600 },
-  // Asking for the price with a code, and starting a checkout with one. Room for somebody who reloads; far too few to guess a code.
+  // Codes that do not work, at the cart and the checkout (`tryCodes`). Codes that do work are not counted, so loading the page again uses nothing up.
   codes: { bucket: "codes", limit: 40, windowSeconds: 600 },
   track: { bucket: "track", limit: 10, windowSeconds: 600 },
 } as const satisfies Record<string, RateRule>;
@@ -36,9 +36,18 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The client address as Cloudflare reports it; "unknown" (one shared bucket) when absent, as in local development. */
+/**
+ * Who is counted: the address as Cloudflare reports it, "unknown" (one shared bucket) when absent, as in local development. One home or office line has
+ * a whole /64 of IPv6 addresses, so for IPv6 that is what is counted.
+ */
 export function clientAddress(request: Request): string {
-  return request.headers.get("cf-connecting-ip")?.trim() || "unknown";
+  const ip = request.headers.get("cf-connecting-ip")?.trim().toLowerCase() || "unknown";
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head = "", tail] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const all = tail === undefined ? left : [...left, ...Array.from({ length: Math.max(0, 8 - left.length - right.length) }, () => "0"), ...right];
+  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
 }
 
 export async function rateKey(env: Env, rule: RateRule, address: string): Promise<string> {
@@ -71,5 +80,35 @@ export async function hitRateLimit(env: Env, rule: RateRule, address: string, no
   } catch (err) {
     console.error("rate limit check failed (allowing the request)", err);
     return { allowed: true, count: 0, retryAfterSeconds };
+  }
+}
+
+/**
+ * A budget of wrong codes for one visitor. The tries are taken before anybody looks at the codes and given back for the ones that work, so many requests at
+ * the same moment cannot get past it. Null: the budget is used up (nothing is written then). Fails open, like `hitRateLimit`.
+ */
+export async function tryCodes(env: Env, request: Request, codes: number, nowMs: number = Date.now()): Promise<{ giveBack(works: number): Promise<void> } | null> {
+  const rule = RULES.codes;
+  const windowStart = Math.floor(nowMs / 1000 / rule.windowSeconds) * rule.windowSeconds;
+  const none = { giveBack: async (): Promise<void> => {} };
+  try {
+    const key = await rateKey(env, rule, clientAddress(request));
+    const row = await env.DB.prepare(
+      "INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, ?) ON CONFLICT (key, window_start) DO UPDATE SET count = count + excluded.count WHERE count + excluded.count <= ? RETURNING count",
+    ).bind(key, windowStart, codes, rule.limit).first<{ count: number }>();
+    if (!row) return null;
+    return {
+      async giveBack(works) {
+        if (works < 1) return;
+        try {
+          await env.DB.prepare("UPDATE rate_limits SET count = MAX(0, count - ?) WHERE key = ? AND window_start = ?").bind(works, key, windowStart).run();
+        } catch (err) {
+          console.error("rate limit: tries could not be given back", err);
+        }
+      },
+    };
+  } catch (err) {
+    console.error("rate limit check failed (allowing the request)", err);
+    return none;
   }
 }

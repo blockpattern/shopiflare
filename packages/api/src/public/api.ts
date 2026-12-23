@@ -1,11 +1,13 @@
 import { mediaUrl } from "@shopiflare/shared";
 import type { Env } from "../env.ts";
 import { CartQuoteError, quoteCart } from "../services/cart.ts";
+import { failedCodes } from "../services/checkout-codes.ts";
 import { FormError, type FormResult, submitContact, submitSignup } from "../services/contact.ts";
 import { listCollectionSummaries } from "../services/storefront-catalog.ts";
 import { loadStoreBase, resolveCurrency } from "../services/storefront-context.ts";
-import { RULES, clientAddress, hitRateLimit } from "../services/storefront-ratelimit.ts";
+import { RULES, clientAddress, hitRateLimit, tryCodes } from "../services/storefront-ratelimit.ts";
 import { getOrderStatus } from "../services/tracking.ts";
+import { MAX_CODES } from "../stripe/cart-metadata.ts";
 import { json, readBody } from "../storefront/http.ts";
 
 // Public JSON endpoints beyond the catalogue (the catalogue itself is public/routes.ts):
@@ -54,12 +56,12 @@ async function cartQuote(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request, 16_384);
   if (!body.ok) return json({ error: "invalid_cart" }, body.status);
   // A price is cheap to ask for; whether a code works is not something to try in bulk.
-  if (Array.isArray(body.value["codes"]) && body.value["codes"].length > 0) {
-    const limit = await hitRateLimit(env, RULES.codes, clientAddress(request));
-    if (!limit.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limit.retryAfterSeconds) });
-  }
+  const codes = Array.isArray(body.value["codes"]) ? Math.min(body.value["codes"].length, MAX_CODES + 1) : 0;
+  const tries = codes > 0 ? await tryCodes(env, request, codes) : null;
+  if (codes > 0 && !tries) return json({ error: "rate_limited" }, 429, { "retry-after": String(RULES.codes.windowSeconds) });
   try {
     const quote = await quoteCart(env, body.value);
+    await tries?.giveBack(codes - failedCodes(quote.codes?.problems ?? []));
     const mediaBase = (env.MEDIA_BASE_URL ?? "").replace(/\/+$/, "") || "/media";
     return json({
       ...quote,

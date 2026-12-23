@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Env } from "../env.ts";
 import { ServiceError } from "../errors.ts";
 import { Actor, auditStatement, bumpVersionStatement, loadBrand, newId, notFound } from "./audit.ts";
+import { closeCardCheckouts } from "./checkout-codes.ts";
 import { emailConfigured, flushOutbox, queueEmailStatement } from "./email.ts";
 import { cardCode, issueStatements, orderGiftCards, showCode } from "./gift-cards.ts";
 import { syncOrderStatement } from "./refunds.ts";
@@ -140,8 +141,11 @@ export async function sendGiftCard(env: Env, raw: unknown) {
   return { ...(await getGiftCard(env, input.id)), email };
 }
 
-/** Off: nobody can start paying with it. A checkout that is open already may still finish; what is on the card stays until somebody changes it. */
-export async function setGiftCardActive(env: Env, raw: unknown) {
+/**
+ * Off: nobody can pay with it. Checkouts that are open are closed at Stripe too. `stillOpen` is there only when that did not work for some of the money: `paidMinor`
+ * was paid just now, `unknownMinor` could not be checked. Switching off again looks again. What is on the card stays until somebody changes it.
+ */
+export async function setGiftCardActive(env: Env, raw: unknown, deps: { fetchImpl?: typeof fetch } = {}) {
   const input = z.strictObject({ actor: Actor, id: Id, active: z.boolean(), reason: z.string().trim().max(300).optional() }).parse(raw);
   const { card } = await getGiftCard(env, input.id);
   if (card.active !== input.active) {
@@ -152,7 +156,9 @@ export async function setGiftCardActive(env: Env, raw: unknown) {
       bumpVersionStatement(env),
     ]);
   }
-  return getGiftCard(env, input.id);
+  // After the card is off, so no new checkout can take hold of it in between.
+  const left = input.active ? null : await closeCardCheckouts(env, input.id, deps.fetchImpl);
+  return { ...(await getGiftCard(env, input.id)), ...(left && left.paidMinor + left.unknownMinor > 0 ? { stillOpen: left } : {}) };
 }
 
 /** Puts money on a card or takes it off, with a reason. Money that an open checkout holds cannot be taken. */
@@ -187,7 +193,7 @@ export async function adjustGiftCard(env: Env, raw: unknown) {
  * than was taken from each. The part that was paid by card goes back through Stripe (services/refunds.ts).
  */
 export async function refundToGiftCards(env: Env, raw: unknown) {
-  const input = z.strictObject({ actor: Actor, orderId: Id, amountMinor: z.number().int().min(1).max(MONEY_MAX).optional(), note: z.string().trim().max(500).optional() }).parse(raw);
+  const input = z.strictObject({ actor: Actor, orderId: Id, amountMinor: z.number().int().min(1).max(MONEY_MAX).optional(), note: z.string().trim().max(500).optional(), /** Needed when the payment that bought the card went back or is disputed. */ confirm: z.boolean().optional() }).parse(raw);
   const brandId = getBrandId(env);
   const order = await env.DB.prepare("SELECT currency, gift_card_minor, gift_card_refunded_minor FROM orders WHERE brand_id = ? AND id = ?").bind(brandId, input.orderId).first<{ currency: string; gift_card_minor: number; gift_card_refunded_minor: number }>();
   if (!order) throw notFound("order");
@@ -203,11 +209,20 @@ export async function refundToGiftCards(env: Env, raw: unknown) {
   const guard = [brandId, input.orderId, order.gift_card_refunded_minor] as const;
   const statements: D1PreparedStatement[] = [];
   const parts: string[] = [];
+  const doubtful = input.confirm ? [] : (
+    await env.DB.prepare(
+      "SELECT g.id, g.last4, o.number, o.payment_status FROM gift_cards g JOIN orders o ON o.id = g.order_id AND o.brand_id = g.brand_id WHERE g.brand_id = ? AND g.id IN (SELECT value FROM json_each(?)) AND o.payment_status IN ('refunded', 'partially_refunded', 'disputed')",
+    ).bind(brandId, JSON.stringify(used.map((u) => u.id))).all<{ id: string; last4: string; number: number; payment_status: string }>()
+  ).results;
   let todo = amount;
   for (const u of used) {
     const back = Math.min(todo, u.amountMinor - u.refundedMinor);
     if (back <= 0) continue;
     todo -= back;
+    const bad = doubtful.find((d) => d.id === u.id);
+    if (bad) {
+      throw new ServiceError("needs_confirmation", `the gift card ending ${bad.last4} was bought with order ${bad.number}, whose payment ${bad.payment_status === "disputed" ? "is disputed" : "was refunded"}: money you put back on it may never have been paid to you`, 409, { last4: bad.last4, orderNumber: bad.number, paymentStatus: bad.payment_status });
+    }
     parts.push(`${money(back, order.currency)} on the card ending ${u.last4}`);
     statements.push(
       env.DB.prepare(`UPDATE gift_cards SET balance_minor = balance_minor + ?, updated_at = datetime('now') WHERE brand_id = ? AND id = ? AND ${same}`).bind(back, brandId, u.id, ...guard),

@@ -204,6 +204,8 @@ Do the whole of this with test keys. They cannot charge anybody.
      charge.refunded
      charge.dispute.created
      refund.failed
+     checkout.session.expired
+     checkout.session.async_payment_failed
      ```
    - Destination type: **Webhook endpoint**, with the URL `https://myshop.com/api/stripe/webhook`. Use the shop's address, not the admin's.
 6. On the page that follows choose **Reveal secret**. It starts `whsec_`. Store it:

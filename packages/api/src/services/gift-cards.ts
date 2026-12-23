@@ -119,11 +119,30 @@ export async function giftCardEmail(env: Env, cardId: string): Promise<{ subject
   };
 }
 
-/** Words for a note when an order that sold gift cards is refunded or disputed: which of them still have money on them. */
-export async function openSoldCards(env: Env, orderId: string): Promise<string> {
-  const rows = (await env.DB.prepare("SELECT last4, currency, balance_minor FROM gift_cards WHERE brand_id = ? AND order_id = ? AND active = 1 AND balance_minor > 0 ORDER BY rowid LIMIT 5").bind(getBrandId(env), orderId).all<{ last4: string; currency: string; balance_minor: number }>()).results;
+/** Which orders each of these cards paid for, by card. */
+async function spentOn(env: Env, orderId: string): Promise<Map<string, { id: string; number: number }[]>> {
+  const rows = (
+    await env.DB.prepare(
+      "SELECT DISTINCT e.card_id AS c, o.id, o.number FROM gift_cards g JOIN gift_card_entries e ON e.brand_id = g.brand_id AND e.card_id = g.id AND e.kind = 'used' JOIN orders o ON o.id = e.order_id AND o.brand_id = e.brand_id " +
+        "WHERE g.brand_id = ? AND g.order_id = ? ORDER BY o.number LIMIT 50",
+    ).bind(getBrandId(env), orderId).all<{ c: string; id: string; number: number }>()
+  ).results;
+  const by = new Map<string, { id: string; number: number }[]>();
+  for (const r of rows) by.set(r.c, [...(by.get(r.c) ?? []), { id: r.id, number: r.number }]);
+  return by;
+}
+
+/** Words for a note when an order that sold gift cards is refunded or disputed: which can still be spent, and which orders they paid. */
+export async function soldCardsNote(env: Env, orderId: string): Promise<string> {
+  const rows = (await env.DB.prepare("SELECT id, last4, currency, balance_minor, active FROM gift_cards WHERE brand_id = ? AND order_id = ? ORDER BY active DESC, balance_minor DESC LIMIT 5").bind(getBrandId(env), orderId).all<{ id: string; last4: string; currency: string; balance_minor: number; active: number }>()).results;
   if (rows.length === 0) return "";
-  return `This order sold ${rows.length === 1 ? "a gift card" : "gift cards"} that can still be spent (${rows.map((r) => `ending ${r.last4}, ${formatMoney(r.balance_minor, `${r.currency} `)}`).join("; ")}): switch ${rows.length === 1 ? "it" : "them"} off if the money goes back.`;
+  const spent = await spentOn(env, orderId);
+  const open = rows.filter((r) => r.active === 1 && r.balance_minor > 0);
+  const used = rows.filter((r) => spent.has(r.id));
+  return [
+    open.length > 0 ? `This order sold ${open.length === 1 ? "a gift card" : "gift cards"} that can still be spent (${open.map((r) => `ending ${r.last4}, ${formatMoney(r.balance_minor, `${r.currency} `)}`).join("; ")}): switch ${open.length === 1 ? "it" : "them"} off if the money goes back.` : "",
+    ...used.map((r) => `The gift card ending ${r.last4} from this order already paid for ${spent.get(r.id)!.map((o) => `order ${o.number}`).join(", ")}.`),
+  ].filter(Boolean).join(" ");
 }
 
 /** For the order page of the admin, or null when it has nothing to do with gift cards. */
@@ -134,11 +153,14 @@ export async function orderGiftCards(env: Env, orderId: string) {
       "SELECT g.id, g.last4, g.currency, g.active, -SUM(CASE WHEN e.kind = 'used' THEN e.amount_minor ELSE 0 END) AS used, SUM(CASE WHEN e.kind = 'refund' THEN e.amount_minor ELSE 0 END) AS back, MIN(e.rowid) AS r " +
         "FROM gift_card_entries e JOIN gift_cards g ON g.id = e.card_id AND g.brand_id = e.brand_id WHERE e.brand_id = ? AND e.order_id = ? AND e.kind IN ('used', 'refund') GROUP BY g.id ORDER BY r",
     ).bind(brandId, orderId),
-    env.DB.prepare("SELECT id, last4, currency, initial_minor, balance_minor, active FROM gift_cards WHERE brand_id = ? AND order_id = ? ORDER BY rowid LIMIT 200").bind(brandId, orderId),
-  ])) as [D1Result<{ id: string; last4: string; currency: string; active: number; used: number; back: number }>, D1Result<{ id: string; last4: string; currency: string; initial_minor: number; balance_minor: number; active: number }>];
+    env.DB.prepare(
+      "SELECT g.id, g.last4, g.currency, g.initial_minor, g.balance_minor, g.active, (SELECT COALESCE(SUM(h.amount_minor), 0) FROM gift_card_holds h WHERE h.brand_id = g.brand_id AND h.card_id = g.id AND h.state = 'held') AS held FROM gift_cards g WHERE g.brand_id = ? AND g.order_id = ? ORDER BY g.rowid LIMIT 200",
+    ).bind(brandId, orderId),
+  ])) as [D1Result<{ id: string; last4: string; currency: string; active: number; used: number; back: number }>, D1Result<{ id: string; last4: string; currency: string; initial_minor: number; balance_minor: number; active: number; held: number }>];
   if (used.results.length === 0 && sold.results.length === 0) return null;
+  const spent = sold.results.length > 0 ? await spentOn(env, orderId) : new Map<string, { id: string; number: number }[]>();
   return {
     used: used.results.map((u) => ({ id: u.id, last4: u.last4, currency: u.currency, active: u.active === 1, amountMinor: u.used, refundedMinor: u.back })),
-    sold: sold.results.map((s) => ({ id: s.id, last4: s.last4, currency: s.currency, initialMinor: s.initial_minor, balanceMinor: s.balance_minor, active: s.active === 1 })),
+    sold: sold.results.map((s) => ({ id: s.id, last4: s.last4, currency: s.currency, initialMinor: s.initial_minor, balanceMinor: s.balance_minor, active: s.active === 1, /** In checkouts that are open right now. */ heldMinor: s.held, spentOn: spent.get(s.id) ?? [] })),
   };
 }

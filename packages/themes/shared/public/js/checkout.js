@@ -151,10 +151,10 @@ export function initCheckout(root, opts = {}) {
     if (res.ok) codes.started(res);
     // The checkout this one replaces was paid after all: show that order instead of a second payment form.
     if (res.code === "already_paid" && /^cs_[A-Za-z0-9_]{8,250}$/.test(res.sessionId || "")) { go(`/checkout/success?session_id=${encodeURIComponent(res.sessionId)}`); return; }
-    if (res.code === "code_problem") {
+    if (res.code === "code_problem" || (res.code === "rate_limited" && codes.extra().codes)) {
       started = false; autoStart = !codeRetried; codeRetried = true;
       setEmbed("idle", TEXT.ckPaymentNotStarted);
-      codes.refused(res);
+      if (res.code === "code_problem") codes.refused(res); else codes.paused();
       await requote();
       return;
     }
@@ -197,8 +197,13 @@ export function initCheckout(root, opts = {}) {
     status = "loading";
     draw();
     const mine = ++seq;
-    const res = await fetchQuote(fetchFn, cart, undefined, codes.extra());
+    let res = await fetchQuote(fetchFn, cart, undefined, codes.extra());
     if (mine !== seq) return;
+    if (res.error === "http_429" && codes.extra().codes) {
+      codes.paused();
+      res = await fetchQuote(fetchFn, cart, undefined, codes.extra());
+      if (mine !== seq) return;
+    }
     if (res.ok) { quote = res.quote; status = "ok"; codes.update(quote); } else { status = "error"; }
     draw();
   }

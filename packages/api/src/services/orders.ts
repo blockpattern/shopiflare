@@ -286,7 +286,8 @@ export async function handleCheckoutPaid(event: StripeEvent, env: Env): Promise<
   );
 
   statements.push(...(await saleStatements(env, orderId, items.some((i) => i.v.counted === 1))));
-  statements.push(...before.statements, ...codes.statements, ...files.statements, ...gifts);
+  // The codes first: whether an early refund was the whole order depends on what a gift card paid.
+  statements.push(...codes.statements, ...before.statements, ...files.statements, ...gifts);
   // Add-ons that wait for a delivery hear about it here. Not while a file is missing: then nothing has arrived yet.
   if (digitalOnly && files.missing.length === 0) statements.push(deliveredStatement(env, orderId, "system", digitalItems.every((i) => i.v.gift_card === 1) ? "Gift card ready to use." : undefined));
 
