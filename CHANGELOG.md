@@ -20,7 +20,7 @@ install that already runs this code from `core/`: the schema and behaviour are i
 - Customers can sign in with a code by email, without a password, and see their orders. Off until the owner turns it on in Settings > Customer accounts; needs email. Buying without an
   account works as before. See `docs/accounts.md`, which has text for your privacy page.
 - **Migration 0028** adds four empty tables. Run it before deploying, as always. No new secret or binding.
-- With accounts on, add-ons may send 50 emails a day instead of 70, unless you set a limit above 70.
+- With accounts on, sign-in emails (20 a day) come out of the 70 add-ons may send, unless you set a limit above 70.
 - Themes: new optional `ctx.account` (a link for the header) and `Theme.account`. A theme of your own keeps working; add the link to show accounts.
 
 ### Restoring a backup (added before the first tagged release)

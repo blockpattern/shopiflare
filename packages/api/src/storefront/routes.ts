@@ -85,7 +85,7 @@ async function accountRoute(request: Request, env: Env, deps: SiteDeps, url: URL
   if (!(await loadStoreBase(env))?.brand.accounts) return null;
   return await guard(async () => {
     const page = await pageContext(request, env, deps, url);
-    return page ? await handleAccount({ request, env, theme: page.theme, ctx: page.ctx, base: page.base }) : unavailable();
+    return page ? await handleAccount({ request, env, theme: page.theme, ctx: page.ctx, base: page.base, waitUntil: deps.waitUntil }) : unavailable();
   });
 }
 

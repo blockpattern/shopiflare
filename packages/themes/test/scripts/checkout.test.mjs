@@ -38,7 +38,7 @@ function fakeStripe({ loadResult = { type: "success" }, throwOn } = {}) {
   return { ctor, rec };
 }
 
-beforeEach(() => { localStorage.clear(); stubBrowser(); cleanup = trackListeners(); vi.spyOn(console, "error").mockImplementation(() => {}); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); stubBrowser(); cleanup = trackListeners(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("a signed-in customer's saved address", () => {
@@ -53,11 +53,25 @@ describe("a signed-in customer's saved address", () => {
     await run(stripe);
     expect(stripe.rec.create).toEqual([{ layout: "expanded", contacts: [contact] }]);
   });
-  it("never stands in the way: a form that refuses it is made without it", async () => {
+  it.each(["createForm", "loadActions"])("never stands in the way: when %s fails with it, the form starts without it", async (where) => {
     const stripe = fakeStripe();
-    const ctor = (k, o) => { const c = stripe.ctor(k, o); return { initCheckoutFormSdk: (x) => { const sdk = c.initCheckoutFormSdk(x); return { ...sdk, createForm: (f) => { if (f.contacts) throw new Error("no"); return sdk.createForm(f); } }; } }; };
+    const ctor = (k, o) => ({ initCheckoutFormSdk: (x) => {
+      const sdk = stripe.ctor(k, o).initCheckoutFormSdk(x);
+      let used = false;
+      return { createForm: (f) => { used = Boolean(f.contacts); if (used && where === "createForm") throw new Error("no"); return sdk.createForm(f); }, loadActions: async () => (used ? { type: "error" } : sdk.loadActions()) };
+    } });
     await run({ ctor });
-    expect(stripe.rec.create).toEqual([{ layout: "expanded" }]);
+    expect(stripe.rec.create.at(-1)).toEqual({ layout: "expanded" });
+    expect(errorText()).toBe("");
+  });
+  it("is left out after a payment that failed with it", async () => {
+    const stripe = fakeStripe();
+    const ctor = (k, o) => ({ initCheckoutFormSdk: (x) => ({ ...stripe.ctor(k, o).initCheckoutFormSdk(x), loadActions: async () => ({ type: "success", actions: { confirm: async () => { throw new Error("address"); } } }) }) });
+    await run({ ctor });
+    await stripe.rec.on.confirm({});
+    expect(errorText()).toContain("Reload the page");
+    await run(stripe);
+    expect(stripe.rec.create.at(-1)).toEqual({ layout: "expanded" });
   });
 });
 

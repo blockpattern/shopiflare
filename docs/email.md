@@ -5,7 +5,8 @@ Outbound email goes through Resend with `fetch` only (no SDK). Code: `packages/a
 ## What is sent today
 - **Order confirmation** to the customer, when a payment completes (and from the admin "Resend confirmation" button). Subject and body come from Settings > Emails (`order_confirmation`).
 - **Contact form notification** to the brand support address, with the customer's address as Reply-To. It has a fixed format (not a template). Nobody is emailed in reply to a contact form submission, so the form cannot be used to send mail to strangers.
-- **Sign-in codes and a notice after an address change**, when customer accounts are on ([accounts.md](accounts.md)). Sent at once and once: they are never in `email_outbox` and never retried.
+- **Sign-in codes**, when customer accounts are on ([accounts.md](accounts.md)). Sent at once and once: they are never in `email_outbox` and never retried.
+- **A notice to the old address** when a customer changes their email address (`account_email_changed`). Queued and retried like an order confirmation, and deleted a day after it was sent.
 - Not sent yet: shipping notice, refund notice, contact reply (templates are stored only).
 
 ## How it works
@@ -26,4 +27,4 @@ Outbound email goes through Resend with `fetch` only (no SDK). Code: `packages/a
 
 ## Limits (checked 2026-12-23)
 Resend Free: 3,000 emails a month and 100 a day, one webhook endpoint, 30 days of logs. A daily or monthly quota error is a 429 and stays queued. The day starts at midnight UTC, and emails received through Resend count too.
-Of the 100, add-ons use 70 (the owner can change it) and contact notices 15, which leaves 15 for orders. With customer accounts on, sign-in codes use 20 (the owner can change it) and add-ons 50 instead of 70; an add-on limit the owner set above 70 means a bigger plan and stays. Past the 15 a message is still in the admin inbox. Cloudflare Email Sending is in beta and on the Free plan only sends to verified addresses, so it cannot email customers without Workers Paid.
+Of the 100, add-ons use 70 (the owner can change it) and contact notices 15, which leaves 15 for orders. With customer accounts on, sign-in codes use 20 (the owner can change it) and add-ons get what is left of their 70; an add-on limit the owner set above 70 means a bigger plan and stays. Past the 15 a message is still in the admin inbox. Cloudflare Email Sending is in beta and on the Free plan only sends to verified addresses, so it cannot email customers without Workers Paid.

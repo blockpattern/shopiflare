@@ -16,7 +16,7 @@ development, is opened at localhost without https, and has no email service. A s
 ## What customers get
 - `/account`: type an email address, get a code of 6 digits, type it. An account is made at the first sign-in.
 - Their orders, also the ones from before the account, matched by the email address they proved is theirs.
-- A name and a delivery address they can save. Both are filled in at checkout.
+- A name and a delivery address they can save. With a name and a postcode it is filled in at checkout.
 - Change the email address (needs a code sent to the new one), sign out, sign out on every device, delete the account.
 
 Deleting an account removes the account, its saved name and address and its sessions. **Orders stay**, because a store has to keep its sales records.
@@ -46,10 +46,12 @@ Code: `services/accounts.ts` (codes, sessions, orders), `services/accounts-admin
 | `customer_sessions` | no | SHA-256 of the cookie, 60 days |
 | `customer_codes` | no | SHA-256 of the code, 10 minutes |
 
+The hourly run deletes codes and sessions that are over, also when accounts are off.
+
 - Other features ask who is signed in with `customerFromRequest(env, request)` from `services/accounts.ts`: `{ id, email }` or null. It never throws, and costs no query for a
   visitor without the cookie. Never use the answer on a page that is cached.
 - Orders have no account column. The address is the proof, so earlier orders show without a rewrite, and there is one rule for who sees an order. After a change
-  of address the account keeps the orders placed with the old one up to that moment. Somebody who later proves the old address sees the orders of that address.
+  of address the account keeps the orders of the old one that arrive up to two hours later: a payment page is open for an hour, and Stripe's message can take a while. Somebody who later proves the old address sees the orders of that address.
 - `POST /api/checkout` sends `customer_email` to Stripe for a signed-in customer. Stripe shows it and does not let them change it there. The answer has an extra `contact` (the saved
   address) for Stripe's form. A guest's request to Stripe and the answer are the same as before.
 
@@ -57,21 +59,24 @@ Code: `services/accounts.ts` (codes, sessions, orders), `services/accounts-admin
 
 | Threat | What stops it |
 |---|---|
-| Guessing a code | 5 tries for a code, 4 codes an hour and 8 a day for an address: at most 40 tries in a million a day. 30 tries in 10 minutes for a visitor. Tries are counted in one statement, before the code is looked at |
-| Finding out who is a customer | Every address gets the same page and the same email. Too many codes for one address does not show either |
+| Guessing a code | 5 tries for a code, 4 codes an hour and 8 a day for an address: at most 40 tries in a million a day. 30 tries in 10 minutes for a connection. Tries are counted in one statement, before the code is looked at |
+| Finding out who is a customer | Every address gets the same page and the same email. An address with too many codes gets the same page, also when the store's share is used up |
 | A code that was talked out of somebody, or read over a shoulder | It only works in the browser that asked for it |
 | Signing somebody in to a stranger's account (their next order would go there) | The same browser cookie, `SameSite=Lax`, and only posts from the store's own page |
 | A key planted before the sign-in | Every sign-in makes a new one and ends the old one. `__Host-` cookies cannot be set from a subdomain |
 | A stolen copy of the database or backup | Only hashes of sessions and codes; a code's hash is mixed with a value that is only in the browser |
-| Using up the emails for orders | Codes have their own share (20 a day), and add-ons give it up out of their 70. Never queued, never sent twice |
+| Using up the emails for orders | Codes have their own share (20 a day). Add-ons give it up out of their 70. Never queued, never sent twice |
+| One connection using up the day's codes for everybody | 5 requests in 10 minutes, and a third of the share in a day (never more than 8): 6 of 20 |
+| Cancelling somebody's code by asking for another | Every browser has a code of its own. One that gets no new code keeps the one it has |
 | Filling somebody's inbox | The limits above; `name+x@` counts as `name@` |
 | Ordering with somebody else's address | Shows nothing of theirs. They see that order in their account, as they already get its confirmation email; the page never shows the street or phone |
 | Another site drawing the page in a frame | `X-Frame-Options` and `frame-ancestors` |
-| Taking over an account left open on a shared computer | Changing the address needs a sign-in of at most a day old, and the old address is told. Sign out on every device |
+| Taking over an account left open on a shared computer | Changing the address needs a sign-in of at most a day old, and the old address is told by an email that waits in the queue of order emails, so it is tried again and does not need the share. Sign out on every device |
 
 What remains:
+- People behind one connection (an office, a school) share its limit: 6 requests for a code a day when the store sends 20.
 - Whoever can read somebody's email can sign in as them. That is how sign-in by email works.
-- A stranger can ask for codes for an address until its limit is reached, and then its owner cannot sign in for that hour or day. With many connections somebody can use up the day's share
-  for the whole store. Buying and tracking an order go on working in both cases. Cloudflare's own rate limiting in front of `/account` helps.
+- A stranger can ask for codes for an address until its limit is reached, and then its owner cannot sign in for that hour or day. With four or more connections somebody can use up the
+  day's share for the whole store. Buying and tracking an order go on working in both cases. Cloudflare's own rate limiting in front of `/account` helps.
 - A code that is talked out of somebody together with the browser it belongs to (a fake page that passes everything on) still works, as with every code sent by email.
 - After Cloudflare takes the whole database back in time, sessions that were ended since work again. Sign customers out, or delete all rows of `customer_sessions`.

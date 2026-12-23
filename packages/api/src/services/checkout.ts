@@ -198,7 +198,8 @@ export async function createCheckoutSession(env: Env, rawInput: unknown, deps: C
   // the shopper change it (docs.stripe.com/checkout/form/quickstart). It says who pays and opens nothing: orders are matched by it, as for a guest.
   const customer = deps.request ? await checkoutCustomer(env, deps.request) : null;
   if (customer) body.set("customer_email", customer.email);
-  const contact = posted && customer?.address && countries.includes(customer.address.country) ? stripeContact(customer.name, customer.address) : null;
+  // Only a whole one: Stripe's `contacts` have a name and a postcode.
+  const contact = posted && customer?.address && customer.name && customer.address.postalCode && countries.includes(customer.address.country) ? stripeContact(customer.name, customer.address) : null;
 
   const doFetch = deps.fetchImpl ?? fetch;
   let response: Response;

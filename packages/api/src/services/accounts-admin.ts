@@ -5,6 +5,7 @@ import { ServiceError } from "../errors.ts";
 import { ACCOUNTS_KEY, MAX_SIGN_IN_EMAILS_A_DAY, isDevelopment, missingForAccounts, parseAccountSettings } from "./accounts-config.ts";
 import { deleteAccountStatements } from "./accounts.ts";
 import { Actor, auditStatement, bumpVersionStatement, likeEscape, notFound } from "./audit.ts";
+import { DEFAULT_DAILY_LIMIT } from "../addons/emails.ts";
 import { emailConfigured } from "./email-config.ts";
 
 // Customer accounts in the admin: the switch, who has one, sign them out, delete one. The activity log gets the account's id and never the address:
@@ -94,10 +95,11 @@ export async function deleteAccount(env: Env, rawInput: unknown): Promise<{ ok: 
 
 export async function accountSettings(env: Env) {
   const brandId = getBrandId(env);
-  const [setting, sent, count] = await env.DB.batch([
+  const [setting, sent, count, addons] = await env.DB.batch([
     env.DB.prepare("SELECT value_json AS v FROM content_blocks WHERE brand_id = ? AND key = ?").bind(brandId, ACCOUNTS_KEY),
     env.DB.prepare("SELECT value AS v FROM addon_state WHERE brand_id = ? AND addon_id = 'core' AND key = 'sign_in_sent'").bind(brandId),
     env.DB.prepare("SELECT COUNT(*) AS v FROM customer_accounts WHERE brand_id = ?").bind(brandId),
+    env.DB.prepare("SELECT CAST(value AS INTEGER) AS v FROM addon_state WHERE brand_id = ? AND addon_id = 'core' AND key = 'email_daily_limit'").bind(brandId),
   ]);
   const first = <T>(r: D1Result<unknown> | undefined): T | undefined => (r?.results[0] as { v: T } | undefined)?.v;
   const s = parseAccountSettings(first<string>(setting));
@@ -112,6 +114,8 @@ export async function accountSettings(env: Env) {
       terminal: isDevelopment(env) && !emailConfigured(env),
       sentToday: day?.day === new Date().toISOString().slice(0, 10) ? day.n : 0,
       maxDailyEmails: MAX_SIGN_IN_EMAILS_A_DAY,
+      /** Above this, codes use emails that orders need. Null: the owner gave add-ons more than the free plan has, so this store has a bigger plan. */
+      safeDailyEmails: (first<number>(addons) ?? DEFAULT_DAILY_LIMIT) > DEFAULT_DAILY_LIMIT ? null : DEFAULT_DAILY_LIMIT,
       count: first<number>(count) ?? 0,
     },
   };

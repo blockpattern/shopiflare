@@ -15,16 +15,10 @@ import { API, ATTR, EVENTS, STORAGE, STRIPE_JS, TEXT, sel } from "./contract.js"
 import { buildView, checkoutErrorMessage, clearCart, createCheckout, fetchQuote, formatMoney, loadCart, normalizeOrderStatus, problemText, reasonText, removeLine, saveCart, setCurrency, setQuantity } from "./cart-store.js";
 import { $, getStorage, h, reducedMotion } from "./dom.js";
 
-/**
- * `contact`: the delivery address a signed-in customer saved. Stripe selects the first of `contacts` in the form, and the shopper can change it
- * (docs.stripe.com/js/custom_checkout/create_form, read 2026-12-24). A form that does not take it is made without it: nobody loses a sale over an address.
- */
-function createForm(checkout, contact) {
-  if (contact) {
-    try { return checkout.createForm({ layout: "expanded", contacts: [contact] }); } catch (err) { console.error("checkout: the saved address could not be used", err); }
-  }
-  return checkout.createForm({ layout: "expanded" });
-}
+// `contact`: the delivery address a signed-in customer saved. Stripe selects the first of `contacts` in the form, and the shopper can change it
+// (docs.stripe.com/js/custom_checkout/create_form, read 2026-12-24). A form that fails with it, now or at the payment, is tried without it: nobody loses a sale over an address.
+const NO_CONTACT = "sf:checkout-no-contact"; // in sessionStorage, so a reload after a failed payment leaves it out
+const session = (fn) => { try { return fn(window.sessionStorage); } catch { return undefined; } };
 
 let stripeLoading = null;
 /** Loads Stripe.js once. Resolves to the Stripe constructor, or null when it could not load (offline, blocked). */
@@ -146,20 +140,32 @@ export function initCheckout(root, opts = {}) {
     };
     if (!res.ok) { await fail(res.code === "checkout_not_configured" ? TEXT.ckPaymentOff : TEXT.ckPaymentNotStarted, checkoutErrorMessage(res.code, cart.currency, support), retryButton(), res.code); return; }
     if (!StripeCtor) { await fail(TEXT.ckPaymentNotLoaded, TEXT.ckStripeBlocked, retryButton()); return; }
-    try {
+    const mountForm = async (contact) => {
       // developerTools.assistant.enabled=false hides Stripe's test-mode "assistant" panel from shoppers (js/initializing, checked 2026-12-22).
       const stripe = StripeCtor(publishableKey, { developerTools: { assistant: { enabled: false } } });
       const checkout = stripe.initCheckoutFormSdk({ clientSecret: res.clientSecret, appearance: appearanceFrom(root) });
-      const form = createForm(checkout, res.contact);
+      const form = checkout.createForm({ layout: "expanded", ...(contact ? { contacts: [contact] } : {}) });
       setEmbed("mounting", TEXT.ckPaymentLoading);
       form.mount(`#${mountEl.id}`);
       const loaded = await checkout.loadActions();
       if (loaded.type !== "success") throw new Error("loadActions did not succeed");
       form.on("confirm", async (event) => {
         clearError();
-        try { await loaded.actions.confirm({ formConfirmEvent: event }); } catch { showError(TEXT.ckConfirmFailed, reloadButton()); }
+        try { await loaded.actions.confirm({ formConfirmEvent: event }); } catch {
+          if (contact) session((s) => s.setItem(NO_CONTACT, "1"));
+          showError(TEXT.ckConfirmFailed, reloadButton());
+        }
       });
       setEmbed("ready", "");
+    };
+    const contact = session((s) => s.getItem(NO_CONTACT)) ? null : res.contact;
+    try {
+      try { await mountForm(contact); } catch (err) {
+        if (!contact) throw err;
+        console.error("checkout: the form did not start with the saved address, trying without it", err);
+        mountEl.replaceChildren();
+        await mountForm(null);
+      }
     } catch (err) {
       console.error("checkout: could not start Stripe's form", err);
       await fail(TEXT.ckPaymentNotLoaded, TEXT.ckMountFailed, reloadButton());
