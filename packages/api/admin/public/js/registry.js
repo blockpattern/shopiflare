@@ -80,7 +80,7 @@ export const PAGES = [
   { id: "settings.staff", area: "settings", path: "/settings/staff", label: "Staff", words: ["team", "users", "permissions", "invite", "roles"], load: settings },
   { id: "settings.addons", area: "settings", path: "/settings/addons", label: "Add-ons", words: ["plugins", "extensions", "apps", "integrations", "mcp", "shopify", "import", "migrate", "move from shopify", "shopify migration", "reviews", "email marketing"], load: () => import("./screens/addons.js") },
   { id: "settings.addon", area: "settings", path: "/settings/addons/:id", label: "Add-on", load: () => import("./screens/addons.js"), nav: false, parent: "settings.addons" },
-  { id: "settings.backups", area: "settings", path: "/settings/backups", label: "Backups", words: ["export all data", "download data", "restore"], load: settings, role: "owner" },
+  { id: "settings.backups", area: "settings", path: "/settings/backups", label: "Backups", words: ["export all data", "download data", "restore", "undo", "go back"], load: settings, role: "owner" },
   { id: "settings.activity", area: "settings", path: "/settings/activity", label: "Activity log", words: ["audit log", "history", "who changed"], load: () => import("./screens/audit.js") },
   { id: "settings.status", area: "settings", path: "/settings/status", label: "System status", words: ["cloudflare", "access", "hosting", "content version", "media storage"], load: settings },
 ];
@@ -129,7 +129,8 @@ export const ITEMS = [
   ...S("settings.checkout", "section", [{ label: "Digital downloads", words: ["downloads", "ebooks", "digital goods", "files to sell"] }, { label: "Stripe", words: ["payment status", "webhook", "api keys", "test mode", "live mode"] }]),
   ...S("settings.emails", "section", [{ label: "Order confirmation", words: ["order email", "receipt"] }, { label: "Shipping notice", words: ["shipping email", "dispatch email"] }, { label: "Refund notice", words: ["refund email"] }, { label: "Contact reply", words: ["reply template"] }]),
   ...S("settings.staff", "action", [{ label: "Add a person", words: ["invite staff", "add user"], role: "owner" }]),
-  ...S("settings.backups", "action", [{ label: "Export all data", words: ["backup", "download everything"], role: "owner" }]),
+  ...S("settings.backups", "action", [{ label: "Back up now", words: ["export all data", "backup", "download everything"], role: "owner" }, { label: "Restore from a file", words: ["restore a backup", "bring back", "import a backup", "undo"], role: "owner" }]),
+  ...S("settings.backups", "section", [{ label: "Every week", words: ["automatic backups", "weekly backup", "schedule"], role: "owner", shownWhen: "Shown when your store has private storage.", fallback: "backups" }, { label: "If you need to go back a few minutes", words: ["time travel", "d1"], role: "owner" }]),
   ...S("settings.status", "section", [{ label: "Access and hosting", words: ["cloudflare access", "r2"] }, { label: "Content", words: ["content version", "cache"] }]),
 ];
 

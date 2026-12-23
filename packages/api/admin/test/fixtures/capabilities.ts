@@ -40,7 +40,7 @@ export const CAPABILITIES: [string, string[]][] = [
   ["#/settings/emails", ["Order confirmation", "Shipping notice", "Refund notice", "Contact reply"]],
   ["#/settings/addons", ["In this store", "Add-ons you can get", "Shopify Migration", "MCP Server", "Reviews", "Email Marketing", "Coming Soon", "How to add one"]],
   ["#/settings/staff", ["Add a person", "Role for owner@demo.local", "Remove owner@demo.local"]],
-  ["#/settings/backups", ["Export all data", "If you need to go back"]],
+  ["#/settings/backups", ["Back up now", "Restore from a file", "If you need to go back"]],
   ["#/settings/status", ["Access and hosting", "Content version"]],
   ["#/settings/activity", ["Area", "Person", "Action", "Clear filters"]],
 ];

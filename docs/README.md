@@ -8,6 +8,7 @@
 | [onboarding.md](onboarding.md) | The setup guide a new owner sees |
 | [admin-information-architecture.md](admin-information-architecture.md), [admin-ui-patterns.md](admin-ui-patterns.md) | Where things are in the admin, and how its screens are built |
 | [api-admin-catalogue.md](api-admin-catalogue.md), [api-admin-operations.md](api-admin-operations.md), [api-admin-analytics.md](api-admin-analytics.md) | The admin's API |
+| [backups.md](backups.md) | Backups, restoring one, and taking the database back in time |
 | [email.md](email.md), [merchant-center.md](merchant-center.md) | Emails, and Google Shopping |
 | [admin-test-report.md](admin-test-report.md) | What was tested in a browser, and what was not |
 

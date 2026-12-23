@@ -4,13 +4,31 @@ interface Upload { key: string; parts: Map<number, Uint8Array> }
 
 export class FakeR2 {
   objects = new Map<string, Uint8Array>();
+  meta = new Map<string, Record<string, string>>();
   uploads = new Map<string, Upload>();
   aborted: string[] = [];
   failComplete = false;
   private n = 0;
 
-  put(key: string, value: string): void {
+  put(key: string, value: string, opts: { customMetadata?: Record<string, string> } = {}): void {
     this.objects.set(key, new TextEncoder().encode(value));
+    this.meta.set(key, opts.customMetadata ?? {});
+  }
+  async head(key: string) {
+    const b = this.objects.get(key);
+    return b ? { key, size: b.byteLength, customMetadata: this.meta.get(key) ?? {} } : null;
+  }
+  /** Pages of 100, like a real list that holds back when metadata is asked for. */
+  async list(o: { prefix?: string; delimiter?: string; cursor?: string; include?: string[] } = {}) {
+    const all = [...this.objects.keys()].filter((k) => k.startsWith(o.prefix ?? "") && (!o.cursor || k > o.cursor)).sort();
+    const page = all.slice(0, 100);
+    const cut = (k: string) => (o.delimiter ? k.indexOf(o.delimiter, (o.prefix ?? "").length) : -1);
+    return {
+      objects: page.filter((k) => cut(k) < 0).map((k) => ({ key: k, size: this.objects.get(k)!.byteLength, ...(o.include?.includes("customMetadata") ? { customMetadata: this.meta.get(k) ?? {} } : {}) })),
+      delimitedPrefixes: [...new Set(page.filter((k) => cut(k) >= 0).map((k) => k.slice(0, cut(k) + 1)))],
+      truncated: all.length > page.length,
+      cursor: page[page.length - 1],
+    };
   }
   async createMultipartUpload(key: string) {
     const uploadId = `up_${++this.n}`;
@@ -59,9 +77,9 @@ export class FakeR2 {
     const all = this.objects.get(key);
     if (!all) return null;
     const bytes = opts.range ? all.slice(opts.range.offset, opts.range.offset + opts.range.length) : all;
-    return { key, size: all.byteLength, body: new Response(bytes as BodyInit).body! };
+    return { key, size: all.byteLength, body: new Response(bytes as BodyInit).body!, text: async () => new TextDecoder().decode(bytes) };
   }
-  async delete(key: string): Promise<void> {
-    this.objects.delete(key);
+  async delete(keys: string | string[]): Promise<void> {
+    for (const k of [keys].flat()) this.objects.delete(k);
   }
 }

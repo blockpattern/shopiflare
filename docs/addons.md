@@ -29,6 +29,8 @@ The contract, with a comment on every part, is `packages/api/src/addon.ts`. In s
   JavaScript modules, no build step. Files are served from `/_admin/addons/<id>/` **without a sign-in**, so nothing secret may be in them.
 - **`tables`**: its own tables, `addon_<id>_*`. The engine makes them the first time they are needed; there is nothing for the owner to run. Only new tables,
   indexes and columns, each table with a `brand_id`, and no reference to the store's tables. Removing the add-on keeps its data. They are in the owner's backup.
+  `tables.restore` names the ones whose missing rows may be added when the owner restores a backup. Leave out queues, "sent" marks and tokens: old rows would do their
+  work again. The rows can come from an uploaded file, so treat them as input.
 - **`events`**: order paid, shipped, delivered, cancelled, refunded, and subscriber added. Read from the store's own order history afterwards, so an add-on
   can never delay or break an order. It may be told twice; a unique key on the order makes that harmless. After six failures in a row an event is passed over, and
   Settings > Add-ons shows why.

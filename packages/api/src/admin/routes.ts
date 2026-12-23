@@ -10,6 +10,7 @@ import type { ThemeRegistry } from "../storefront/themes.ts";
 import { authenticateAdmin } from "./auth.ts";
 import { type AdminRoute, compileRoutes, dispatch, errorResponse, json } from "./router.ts";
 import { analyticsRoutes } from "./routes/analytics.ts";
+import { backupRoutes } from "./routes/backup.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
 import { dsersOrderRoutes } from "./routes/dsers-orders.ts";
 import { dsersProductRoutes } from "./routes/dsers-products.ts";
@@ -42,7 +43,7 @@ const addonList = (addons: readonly Addon[]): AdminRoute => ({ method: "GET", pa
   return { installed: addons.map(({ id, name, version, description, page, endpoint }) => ({ id, name, version, description, page: page === true, endpoint: endpoint?.path ?? null, ...(problems[id] ? { problem: problems[id] } : {}) })) };
 } });
 
-const BASE: AdminRoute[] = [meRoute, ...orderRoutes, ...catalogRoutes, ...opsRoutes, ...analyticsRoutes, ...dsersProductRoutes, ...dsersOrderRoutes, ...merchantRoutes, ...themeRoutes, ...previewRoutes, ...onboardingRoutes];
+const BASE: AdminRoute[] = [meRoute, ...orderRoutes, ...catalogRoutes, ...opsRoutes, ...backupRoutes, ...analyticsRoutes, ...dsersProductRoutes, ...dsersOrderRoutes, ...merchantRoutes, ...themeRoutes, ...previewRoutes, ...onboardingRoutes];
 /** Compiled once per set of add-ons (a Worker has one). */
 const compiledFor = new WeakMap<readonly Addon[], ReturnType<typeof compileRoutes>>();
 const NO_ADDONS: readonly Addon[] = [];

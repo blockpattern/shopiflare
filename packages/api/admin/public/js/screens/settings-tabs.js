@@ -7,8 +7,8 @@ import { icon } from "../lib/icons.js";
 import { dateTime } from "../lib/format.js";
 import { logoUrl, setBranding } from "../lib/branding.js";
 import { isOwner, state } from "../lib/state.js";
-import { badge, button, checkbox, codeChip, confirmDialog, copyButton, extLink, field, input, select, spinner, table, textarea, toast, toggle, asyncClick, emptyState } from "../lib/ui.js";
-import { downloadText, headerActions, notice, problemsBox, selectField, setProblems, textField } from "./ops-kit.js";
+import { badge, button, checkbox, codeChip, confirmDialog, copyButton, field, input, select, spinner, table, toast, asyncClick, emptyState } from "../lib/ui.js";
+import { headerActions, notice, problemsBox, setProblems, textField } from "./ops-kit.js";
 import { abnWarning, bpToPercentText, brandProblems, checkoutProblems, clone, downloadsProblems, emailsProblems, filterRegions, inclusiveTaxPortion, isEmail, marketsProblems, parsePercentToBp, regionOptions, same, taxProblems } from "./ops-logic.js";
 import { errorLines } from "./content-api.js";
 
@@ -333,58 +333,4 @@ export async function mountSystem(host, env) {
       h("section", { class: "pn", "aria-labelledby": "st-c" }, h("h2", { class: "ph2", id: "st-c" }, "Content"), h("dl", { class: "kv" },
         ...row("Content version", store && store.contentVersion !== undefined ? h("b", null, String(store.contentVersion)) : "–")),
         h("p", { class: "hint mu" }, "Goes up every time public content changes. The storefront's cached pages are keyed on it."))));
-}
-
-// ======================================================================================= Backups (owner)
-// GET /backup -> { tables: [{ name, rows }], pageSize, r2 }; GET /backup/export?table&cursor&limit&stamp&r2 -> { table, rows, nextCursor, r2Key }
-export async function mountBackups(host, env) {
-  env.setActions([]);
-  env.setDirty(() => false);
-  if (!isOwner()) { host.append(h("div", { class: "c-narrow" }, h("section", { class: "pn" }, h("h2", { class: "ph2" }, "Backups"), ownerNote()))); return; }
-  const info = await api.get("/api/admin/backup");
-  const total = info.tables.reduce((n, t) => n + t.rows, 0);
-  const progress = h("div", { class: "bk-prog", role: "status", "aria-live": "polite" });
-  let saveToR2 = false;
-  const btn = button("Export all data", { primary: true, icon: "download", onClick: run });
-  async function run() {
-    btn.disabled = true;
-    const data = { exportedAt: new Date().toISOString(), format: "json-tables-v1", tables: {} };
-    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-    let done = 0;
-    try {
-      for (const t of info.tables) {
-        let cursor = 0;
-        const rows = [];
-        for (let guard = 0; guard < 1000; guard++) {
-          progress.textContent = `Exporting ${t.name} (${rows.length} of ${t.rows} rows)… ${Math.round((done / Math.max(1, total)) * 100)}%`;
-          const r = await api.get("/api/admin/backup/export", { table: t.name, cursor, limit: info.pageSize || 1000, stamp, r2: saveToR2 ? 1 : undefined });
-          rows.push(...r.rows);
-          done += r.rows.length;
-          if (r.nextCursor === null || r.nextCursor === undefined) break;
-          cursor = r.nextCursor;
-        }
-        data.tables[t.name] = rows;
-      }
-      downloadText(`backup-${stamp}.json`, JSON.stringify(data), "application/json");
-      progress.textContent = `Done: ${Object.keys(data.tables).length} tables, ${done} rows downloaded.${saveToR2 ? " A copy was also saved to private storage." : ""}`;
-      toast("Backup downloaded");
-    } catch (err) {
-      progress.textContent = "";
-      toast(`Backup stopped: ${err.message}`, "error");
-      progress.append(h("span", { class: "fld-err" }, `Stopped part-way: ${err.message}`));
-    } finally { btn.disabled = false; }
-  }
-  host.append(h("div", { class: "c-narrow" }, h("section", { class: "pn", "aria-labelledby": "bk-h" },
-    h("h2", { class: "ph2", id: "bk-h" }, "Backups"),
-    h("p", null, "Download everything in the database as one JSON file: orders, customers' details, products, content, staff and the audit log."),
-    notice([h("b", null, "The file contains customer personal data. "), "Store it somewhere private and delete old copies. Uploaded images, videos and files you sell aren't included: they live in your storage."], "warn"),
-    table([{ label: "Table", render: (t) => codeChip(t.name) }, { label: "Rows", align: "right", render: (t) => String(t.rows) }], info.tables),
-    info.r2 ? h("div", null, checkbox(false, (v) => { saveToR2 = v; }, "Also save a copy to private storage (R2)")) : h("p", { class: "hint mu" }, "Saving a copy to R2 isn't available until media storage is set up."),
-    h("div", { class: "row" }, btn), progress,
-    h("h3", { class: "ph2" }, "If you need to go back"),
-    h("p", null, "This file cannot be loaded back in from the admin. To undo a serious mistake, Cloudflare D1 keeps its own history (Time Travel): any minute of the last 7 days on the Workers Free plan, or 30 days on Workers Paid. Run this on your computer, in your store's folder:"),
-    h("div", { class: "ob-cmd" }, h("code", { class: "cc" }, "npx wrangler d1 time-travel restore <database name> --timestamp=<time>"), copyButton("npx wrangler d1 time-travel restore <database name> --timestamp=<time>", "Copy the restore command")),
-    notice([h("b", null, "It replaces the whole database. "), "Orders, customers and messages that arrived after that time disappear from the store, although the payments stay in Stripe. Export all data first, and use History in Design to bring back wording or a layout."], "warn"),
-    h("p", { class: "hint mu" }, "Cloudflare's instructions: ", extLink("https://developers.cloudflare.com/d1/reference/time-travel/", "Time Travel and backups")),
-    h("p", { class: "hint mu" }, "Each table is read in pages, and every page is recorded in the audit log. Large stores can take a minute."))));
 }

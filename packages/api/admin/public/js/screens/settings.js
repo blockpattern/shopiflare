@@ -4,7 +4,8 @@ import { hostPage, stack } from "../lib/page.js";
 import { route } from "../lib/router.js";
 import { pricingPanels } from "./pricing.js";
 import { mountGoogle } from "./settings-google.js";
-import { mountBackups, mountBrand, mountCheckout, mountEmails, mountMarkets, mountStaff, mountStripe, mountSystem, mountTax } from "./settings-tabs.js";
+import { mountBackups } from "./backups.js";
+import { mountBrand, mountCheckout, mountEmails, mountMarkets, mountStaff, mountStripe, mountSystem, mountTax } from "./settings-tabs.js";
 
 const mountCurrencies = async (host, env) => host.append(h("div", { class: "c-body" }, await pricingPanels(env.ctx, "currencies")));
 
@@ -15,7 +16,7 @@ const PAGES = [
   ["/settings/checkout", "Order limits, downloads, and whether Stripe is connected.", stack(mountCheckout, mountStripe)],
   ["/settings/emails", "The messages customers receive.", mountEmails],
   ["/settings/staff", "Who can use this admin, and what they can change.", mountStaff],
-  ["/settings/backups", "Download everything in the database.", mountBackups],
+  ["/settings/backups", "Keep copies of your store, and bring one back.", mountBackups],
   ["/settings/status", "Sign-in protection, storage and hosting.", mountSystem],
   ["/marketing/google", "Show your products on Google Shopping.", mountGoogle],
 ];

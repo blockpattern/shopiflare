@@ -86,3 +86,8 @@ Checked on 2026-11-30 against docs.stripe.com (webhooks, Checkout Session create
 - [ ] Digital downloads (docs read 2026-12-23, tried only on local R2): (1) a 16 MiB part and a 2 GB download stay inside 10 ms of CPU on a deployed Free Worker;
       (2) real R2 `httpEtag` of a multipart object works with `If-Range`; (3) a test-mode Checkout Session with `ui_mode=form` and no `shipping_address_collection`
       or phone completes, and whether `customer_details.address.country` is filled for a card payment (the country rule for files depends on it).
+- [ ] Backups and restore (docs read 2026-12-24, tried on local D1 and R2 only): (1) on a deployed Free Worker a step of a backup and a part of a restore stay inside 10 ms of CPU
+      (checking 250 KB of product HTML took about 12 ms on a small computer, so parts are 120 KB); (2) the final batch on real D1: about 120 statements with `PRAGMA defer_foreign_keys`,
+      `json_each` and window functions in one `batch()`, well under its 30 seconds (0.4 s locally for 16,000 changed rows); (3) that a batch which runs into the daily write limit is undone as
+      a whole, and the text of that error; (4) `meta.rows_written` of a restore against the page's estimate; (5) R2 `list` with `delimiter` and `include: ["customMetadata"]` on more than
+      1,000 objects; (6) the weekly backup after the other jobs of a cron run, with its queries and CPU.

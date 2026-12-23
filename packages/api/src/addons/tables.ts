@@ -34,6 +34,7 @@ export function tableProblem(addon: Addon): string | null {
     }
   }
   if (new Set(t.names).size !== made.size || t.names.some((n) => !made.has(n))) return `tables.names must list exactly the tables it makes: ${[...made].join(", ")}`;
+  if (t.restore?.some((n) => !t.names.includes(n))) return "tables.restore may only list tables in tables.names";
   return null;
 }
 
