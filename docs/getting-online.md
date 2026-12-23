@@ -77,8 +77,11 @@ pnpm go-live
 It has six parts and says which one it is in. It never deletes anything. If it stops, fix what it says and run it again: it looks at what is there and
 carries on.
 
+It begins by building your store's files. If your design has a mistake it stops there, before anything online has changed.
+
 **1 of 6, your Cloudflare account.** A browser window opens. Sign in and allow Wrangler, which is Cloudflare's command line program. You may see an
-advertisement for another Cloudflare tool called `cf`. You do not need it.
+advertisement for another Cloudflare tool called `cf`. You do not need it. If your sign-in can open several accounts, it lists them and
+asks which one is for this store.
 
 **2 of 6, your web address.**
 
@@ -88,7 +91,9 @@ advertisement for another Cloudflare tool called `cf`. You do not need it.
   Is that right, and is the domain on your Cloudflare account? (y/n):
 ```
 
-Take care here. The admin cannot change this address afterwards. Answer `n` if it is wrong, and nothing is saved.
+Take care here. The admin cannot change this address afterwards. Answer `n` if it is wrong, and no address is saved.
+
+For a plain domain it also asks `Should www.myshop.com open your store as well?` Answer `y`: many people type it.
 
 **3 of 6, database and picture storage.** It makes both, then asks:
 
@@ -120,13 +125,16 @@ answer yes only if nothing you need is at that address.
 **Save your folder.** `go-live` wrote your settings into `wrangler.jsonc` and `package.json`. Nothing in them is secret. Put the folder in a **private** Git
 repo now, or copy it somewhere safe. You need it for every update.
 
-**`www.myshop.com`** is not connected by itself. To add it, put `alsoAt` in the `shopiflare` part of `package.json` and run `pnpm go-live` again:
+**`www.myshop.com`.** If you said yes to it, both addresses show the shop, and search engines are told which one is the main one. To add it later, put `alsoAt` in the
+`shopiflare` part of `package.json` and run `pnpm go-live` again:
 
 ```json
 "shopiflare": { "domain": "myshop.com", "alsoAt": ["www.myshop.com"] }
 ```
 
-Both addresses then show the shop, and search engines are told that `myshop.com` is the main one.
+The store does not send visitors from one to the other, and a cart filled at one address is not at the other. To have only one, add a redirect in Cloudflare
+after `go-live` has finished: a redirect rule for `https://www.*` to `https://${1}`, code 301, with **Preserve query string** on.
+([Cloudflare's example](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/)) *(not tested here)*
 
 **Undo.** This takes the shop offline and deletes everything in it, for good. Export a backup first.
 
@@ -249,16 +257,15 @@ Without this, buyers get no confirmation. Orders and messages are still in your 
    ```bash
    npx wrangler secret put RESEND_API_KEY
    ```
-6. In `wrangler.jsonc`, add one line under `"vars"`, below `"BRAND_ID": "1",`. Use the domain you verified, and keep the comma:
-   ```jsonc
-   "EMAIL_FROM": "My Shop <orders@mail.myshop.com>",
-   ```
-7. Run `pnpm go-live`.
+6. Run `pnpm go-live`. It sees the key and asks which address your emails come from. Type a name and an address at the domain you verified, such as
+   `My Shop <orders@mail.myshop.com>`. It writes that in `wrangler.jsonc` as `EMAIL_FROM`, where you can change it later.
 
 **Check it worked.** **Settings > Emails** says "Email sending is on." Open your test order and press **Resend confirmation**. It goes to the address used in that
 order.
 
 **Undo.** `npx wrangler secret delete RESEND_API_KEY`.
+
+*(Sending through a real Resend account was not tested for this guide.)*
 
 What is sent, and what happens when the daily limit is reached: [email.md](email.md).
 
@@ -282,6 +289,6 @@ What is sent, and what happens when the daily limit is reached: [email.md](email
 ## Next
 
 - [Update, back up and move](updating.md), including publishing from GitHub
-- [Google Shopping](merchant-center.md)
+- [Google Shopping](merchant-center.md), which has not been tried with a real account yet
 - [Every setting](configuration.md)
 - [Troubleshooting](troubleshooting.md)

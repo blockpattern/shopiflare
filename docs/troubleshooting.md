@@ -13,6 +13,9 @@ Find what you see, then read the cause and the fix. The messages in quotes are t
 [Port 8787 is in use](#the-store-does-not-start-or-shows-another-site) ·
 [Windows](#windows)
 
+**Updating**
+[`update-store` stops](#update-store-stops)
+
 **Going online**
 [Signing in to Cloudflare](#go-live-cannot-sign-in-to-cloudflare) ·
 [More than one account](#more-than-one-account-available) ·
@@ -42,8 +45,8 @@ Find what you see, then read the cause and the fix. The messages in quotes are t
 **Cause.** pnpm 11 and newer read some settings from another place, and the store does not say which pnpm it wants. Copies of Shopiflare from before 24 December
 2026 have this problem.
 
-**Fix.** Run `git pull` in the `shopiflare` folder, delete the half-made store folder, and run `pnpm new-store` again. For a store you already have, add
-`"packageManager": "pnpm@10.28.0",` to its `package.json` and run `pnpm install`.
+**Fix.** Run `git pull` in the `shopiflare` folder, delete the half-made store folder, and run `pnpm new-store` again. For a store you already have,
+[update it](updating.md#get-a-newer-shopiflare).
 
 **Another cause:** no internet, or a company network that blocks downloads. The first install needs both npm and GitHub.
 
@@ -73,6 +76,17 @@ The scripts are written for Windows too, but **nobody has tested them there yet*
 
 If it does not work, use [WSL](https://learn.microsoft.com/windows/wsl/install), which runs Linux inside Windows.
 
+## `update-store` stops
+
+| It says | Do this |
+|---|---|
+| "Some files are changed and not saved in Git" | Run the two lines it shows, then run it again |
+| "Your store is not in Git yet" | The same, with `git init` first |
+| Git asks who you are when you commit | Run `git config --global user.name "Your Name"` and `git config --global user.email you@example.com` once |
+| "This step failed: pnpm typecheck" | A theme or file of your own does not fit the new version. Your store was put back. Show the message to whoever made the theme, or to your coding assistant |
+| "is older than the one in your store" | You gave it a Shopiflare folder that is behind. Run `git pull` in that folder |
+| "Could not reach" | No internet, or a network that blocks GitHub |
+
 ## `go-live` cannot sign in to Cloudflare
 
 **You see** no browser window, or "You are not authenticated".
@@ -84,9 +98,11 @@ Then run `pnpm go-live` again. If you are signed in to the wrong account, run `n
 
 ## "More than one account available"
 
-**Cause.** Your sign-in can see several Cloudflare accounts, and the script cannot ask which one you mean.
+**Cause.** Your sign-in can see several Cloudflare accounts, and Wrangler does not know which one you mean. `pnpm go-live` asks and remembers. You see this message
+with an older store, or when you run another Wrangler command first.
 
-**Fix.** Copy the right account ID from the Cloudflare dashboard. Add it near the top of `wrangler.jsonc`, then run `pnpm go-live` again:
+**Fix.** Get the newer version with [`pnpm update-store`](updating.md#get-a-newer-shopiflare), then run `pnpm go-live`. Or copy the right account ID from the
+Cloudflare dashboard and add it near the top of `wrangler.jsonc`:
 
 ```jsonc
 "account_id": "your account id",
@@ -108,7 +124,7 @@ Then run `pnpm go-live` again. If you are signed in to the wrong account, run `n
 | Was DNSSEC on at the company you bought it from? | Turn it off there. It can block the change until the old record expires |
 | Is it in the same Cloudflare account you signed in to? | `npx wrangler whoami` shows the account |
 | Did `go-live` finish a few minutes ago? | A new address needs a few minutes for its certificate |
-| Does only `www` fail? | It is not connected by itself. [Add `alsoAt`](getting-online.md#3-run-pnpm-go-live) |
+| Does only `www` fail? | You said no to it in `go-live`. [Add `alsoAt`](getting-online.md#3-run-pnpm-go-live) |
 
 Cloudflare's guide: [stuck in Pending](https://developers.cloudflare.com/dns/zone-setups/troubleshooting/pending-nameservers/).
 

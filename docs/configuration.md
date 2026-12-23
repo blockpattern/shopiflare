@@ -20,7 +20,7 @@ There are three kinds:
 | `STRIPE_PUBLISHABLE_KEY` | Variable | To take payments | `pk_test_...` or `pk_live_...`. Public. Without it checkout shows no card form |
 | `STRIPE_SECRET_KEY` | **Secret** | To take payments | `sk_...` or `rk_...`. Starts payments and refunds |
 | `STRIPE_WEBHOOK_SECRET` | **Secret** | To take payments | `whsec_...`. Proves that a message is from Stripe. **Without it, people can pay but no order is made** |
-| `EMAIL_FROM` | Variable | To send email | `My Shop <orders@mail.myshop.com>`. The domain must be verified in Resend. Add this line yourself |
+| `EMAIL_FROM` | Variable | To send email | `My Shop <orders@mail.myshop.com>`. The domain must be verified in Resend. `go-live` asks for it when the Resend key is there |
 | `RESEND_API_KEY` | **Secret** | To send email | `re_...`. Permission to send is enough |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | **Secret** | For Google Shopping | The whole key file of a Google service account. See [merchant-center.md](merchant-center.md) |
 | `MEDIA_BASE_URL` | Variable | No | Serves pictures from an address of the bucket itself. Leave it out unless you know why. **It makes everything in `MEDIA` public**, so you then need `FILES` too |
@@ -64,15 +64,16 @@ npx wrangler r2 bucket create my-shop-files
 | `observability.enabled` | `true` | Keeps logs you can read in the dashboard |
 | `compatibility_date` | As written | Change it only when the changelog says so |
 
-If your Cloudflare sign-in can see more than one account, add `"account_id": "..."` at the top. You find it in the dashboard.
+`account_id` is there only if your Cloudflare sign-in can open several accounts. `go-live` asks which one and writes it.
 
 ## `package.json`
 
 | Setting | What for |
 |---|---|
 | `shopiflare.domain` | Your store's address. `go-live` sets it. It is here and not in `wrangler.jsonc`, so that `pnpm dev` still answers on `localhost` |
-| `shopiflare.alsoAt` | More addresses for the same store, such as `["www.myshop.com"]` |
+| `shopiflare.alsoAt` | More addresses for the same store, such as `["www.myshop.com"]`. `go-live` asks about `www` |
 | `shopiflare.addons` | Written by `pnpm addon` |
+| `shopiflare.engine` | Which Shopiflare the store has. Written by `pnpm update-store` |
 | `packageManager` | The version of pnpm the store is installed with |
 
 ## On your computer

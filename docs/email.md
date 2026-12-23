@@ -2,6 +2,8 @@
 
 Outbound email goes through Resend with `fetch` only (no SDK). Code: `packages/api/src/services/email.ts`. Table: `email_outbox` (migration 0009).
 
+**Not tested with a real Resend account in this project's own tests.** It was written from Resend's documentation. Send yourself a confirmation before you rely on it.
+
 ## What is sent today
 - **Order confirmation** to the customer, when a payment completes (and from the admin "Resend confirmation" button). Subject and body come from Settings > Emails (`order_confirmation`).
 - **Contact form notification** to the brand support address, with the customer's address as Reply-To. It has a fixed format (not a template). Nobody is emailed in reply to a contact form submission, so the form cannot be used to send mail to strangers.

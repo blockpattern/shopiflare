@@ -136,7 +136,7 @@ Checkout says "Checkout is not available yet" until you connect Stripe. That is 
 <!-- CHECK: discount codes and gift cards -->
 - **Gift cards** that you issue and a shopper spends at checkout. The server works out every total.
 - **Google Shopping.** Products go to Google Merchant Center once an hour, and Google's approvals and problems come back into the admin.
-  See [docs/merchant-center.md](docs/merchant-center.md).
+  Not tried with a real Merchant Center account in our own tests yet. See [docs/merchant-center.md](docs/merchant-center.md).
 - An email sign-up list you can export.
 
 ### Design and themes
@@ -227,8 +227,9 @@ That is one small store, not a promise for yours. You can see your own numbers i
 The full instructions are in **[Update, back up and move](docs/updating.md)**.
 
 - **Change products, words or settings:** in the admin. No command needed.
-- **Change files in your store's folder:** run `pnpm build:assets` if you touched a theme, then `pnpm go-live`.
-- **Get a newer Shopiflare:** pull this repo, pack it into your store and run `pnpm go-live`. There is no one-line update command yet.
+- **Change files in your store's folder:** run `pnpm go-live`.
+- **Get a newer Shopiflare:** run `pnpm update-store`, look at your store, then run `pnpm go-live`. It says what is new, and puts
+  everything back if a step fails.
 - **Publish from GitHub:** connect your store's private repo to Cloudflare, and every push to `main` updates the shop.
 - **Back up:** in the admin under **Settings > Backups**. Cloudflare also keeps the last 7 days of the database (30 on the paid plan), to the minute.
 - **Leave:** export everything as JSON or SQL. It is a standard SQLite database, and you have the code.
