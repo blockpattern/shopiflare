@@ -9,7 +9,7 @@ import { type BrandRow, addDays, loadBrand, parseCountries } from "./audit.ts";
 // recent orders, webhook health and a setup checklist. Totals are GROSS order totals in each order's own currency
 // (no conversion, no refunds subtracted) on UTC days.
 
-export const STRIPE_WEBHOOK_EVENTS = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "charge.dispute.created", "refund.failed"];
+export const STRIPE_WEBHOOK_EVENTS = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "charge.dispute.created", "refund.failed", "checkout.session.expired"];
 const RATE_STALE_DAYS = 14;
 const MARKERED_PRODUCT_COLUMNS = ["title", "subtitle", "description_html", "specs_json", "highlights_json", "delivery_note", "seo_title", "seo_description", "tags"];
 

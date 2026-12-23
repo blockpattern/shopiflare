@@ -1,0 +1,22 @@
+import { expect, it } from "vitest";
+import { shop } from "./restore-harness.ts";
+const one = (h: any, q: string) => h.rows(q)[0];
+it("stock stays, gift cards and codes", async () => {
+  const h = shop(); const x = (s: string) => h.db.raw.exec(s);
+  x(`INSERT INTO products (id,slug,title,description_html,status) VALUES ('p','p','P','','active');
+  INSERT INTO product_variants (id,product_id,sku,title,base_price_usd_minor,stock_count,in_stock) VALUES ('a','p','A','A',1,5,1),('b','p','B','B',1,0,0);
+  INSERT INTO discount_codes (id,code,kind,percent_bp,uses,created_by) VALUES ('d','TEN','percent',1000,3,'x');
+  INSERT INTO gift_cards (id,code,last4,currency,initial_minor,balance_minor,created_by) VALUES ('g1','C1','0001','USD',100,60,'x'),('g2','C2','0002','USD',100,100,'x');
+  INSERT INTO gift_card_entries (id,card_id,kind,balance_minor,actor) VALUES ('e1','g1','issued',60,'x'),('e2','g2','issued',100,'x')`);
+  const id = await h.backup();
+  x(`UPDATE product_variants SET stock_count=0,in_stock=0,title='zz' WHERE id='a'; UPDATE product_variants SET stock_count=9,in_stock=1 WHERE id='b';
+  UPDATE discount_codes SET uses=8,percent_bp=9000; UPDATE gift_cards SET balance_minor=10 WHERE id='g1'; DELETE FROM gift_card_entries WHERE card_id='g2'; DELETE FROM gift_cards WHERE id='g2'`);
+  const job = await h.open(id); await h.apply(job.id, ["products","orders"]);
+  expect(h.rows("SELECT id,title,stock_count,in_stock FROM product_variants WHERE product_id='p' ORDER BY id")).toEqual([{id:"a",title:"A",stock_count:0,in_stock:0},{id:"b",title:"B",stock_count:9,in_stock:1}]);
+  expect(one(h,"SELECT uses,percent_bp FROM discount_codes")).toEqual({uses:8,percent_bp:1000});
+  expect(h.rows("SELECT id,balance_minor AS b FROM gift_cards ORDER BY id")).toEqual([{id:"g1",b:10},{id:"g2",b:100}]);
+  x("INSERT INTO gift_card_entries (id,card_id,kind,balance_minor,actor,created_at) VALUES ('e9','g2','used',50,'x',datetime('now','+1 minute'))");
+  await h.api("POST", `restores/${job.id}/undo`, {});
+  expect(h.rows("SELECT id FROM gift_cards ORDER BY id")).toHaveLength(2);
+  expect(one(h,"SELECT title FROM product_variants WHERE id='a'").title).toBe("zz");
+});

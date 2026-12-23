@@ -305,6 +305,6 @@ export async function filesToDrop(env: Env, where: { productId: string } | { var
 
 /** SQL: product `p` is digital and has a variant with nothing to download (or no file at all). Brand-scoped and indexed. */
 export const MISSING_FILE_SQL =
-  "(p.requires_shipping = 0 AND (NOT EXISTS (SELECT 1 FROM product_files f WHERE f.brand_id = p.brand_id AND f.product_id = p.id AND f.state = 'ready' AND f.removed_at IS NULL) " +
+  "(p.requires_shipping = 0 AND p.gift_card = 0 AND (NOT EXISTS (SELECT 1 FROM product_files f WHERE f.brand_id = p.brand_id AND f.product_id = p.id AND f.state = 'ready' AND f.removed_at IS NULL) " +
   "OR EXISTS (SELECT 1 FROM product_variants v WHERE v.brand_id = p.brand_id AND v.product_id = p.id AND NOT EXISTS " +
   "(SELECT 1 FROM product_files f WHERE f.brand_id = v.brand_id AND f.product_id = v.product_id AND f.state = 'ready' AND f.removed_at IS NULL AND (f.variant_id IS NULL OR f.variant_id = v.id)))))";

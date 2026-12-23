@@ -13,6 +13,7 @@
 // accepts a DOM element as well as a selector (a selector is used here), and how the Appearance `variables` below look.
 import { API, ATTR, EVENTS, STORAGE, STRIPE_JS, TEXT, sel } from "./contract.js";
 import { buildView, checkoutErrorMessage, clearCart, createCheckout, fetchQuote, formatMoney, loadCart, normalizeOrderStatus, problemText, reasonText, removeLine, saveCart, setCurrency, setQuantity } from "./cart-store.js";
+import { forgetCodes, initCodes } from "./codes.js";
 import { $, getStorage, h, reducedMotion } from "./dom.js";
 
 // `contact`: the delivery address a signed-in customer saved. Stripe selects the first of `contacts` in the form, and the shopper can change it
@@ -47,8 +48,12 @@ export function appearanceFrom(root) {
   return { theme: "stripe", labels: "above", variables };
 }
 
+
+
 export function initCheckout(root, opts = {}) {
   const storage = opts.storage === undefined ? getStorage() : opts.storage;
+  const reload = opts.reload || (() => window.location.reload());
+  const go = opts.go || ((url) => window.location.assign(url));
   const fetchFn = opts.fetch || ((...a) => fetch(...a));
   const loadStripe = opts.loadStripe || loadStripeJs;
   const pageCurrency = document.body.getAttribute(ATTR.currency) || "";
@@ -75,6 +80,10 @@ export function initCheckout(root, opts = {}) {
   const symbol = () => (quote && quote.symbol) || pageSymbol || `${cart.currency} `;
   const money = (minor) => formatMoney(minor, symbol());
 
+  // A code changes what is paid, so it needs a new payment form: like a changed cart, that is a fresh page.
+  const codes = initCodes(root, { fetchFn, local: storage, session: getStorage("sessionStorage"), cart: () => cart, money, onChange: (q) => { if (started) { reload(); return true; } quote = q; status = "ok"; codes.update(q); autoStart = true; draw(); return false; } });
+  let codeRetried = false;
+
   const setEmbed = (state, text) => { embedEl.setAttribute("data-state", state); if (text !== undefined && noteEl) noteEl.textContent = text; };
   const clearError = () => { errorEl.hidden = true; errorEl.replaceChildren(); };
   function showError(message, extra) {
@@ -87,6 +96,7 @@ export function initCheckout(root, opts = {}) {
   const retryButton = () => linkButton(TEXT.retry, () => { autoStart = true; draw(); });
 
   function draw() {
+    codes.draw();
     const view = buildView(cart, quote, status);
     for (const el of root.querySelectorAll(sel("posted"))) el.hidden = Boolean(quote && quote.digitalOnly);
     linesEl.setAttribute("aria-busy", status === "loading" ? "true" : "false");
@@ -131,13 +141,23 @@ export function initCheckout(root, opts = {}) {
     started = true;
     clearError();
     setEmbed("loading", TEXT.ckPaymentLoading);
-    const [res, StripeCtor] = await Promise.all([createCheckout(fetchFn, cart), loadStripe()]);
+    const [res, StripeCtor] = await Promise.all([createCheckout(fetchFn, cart, codes.extra()), loadStripe()]);
     const fail = async (note, message, extra, code) => {
       started = false; autoStart = false;
       setEmbed("idle", note);
       showError(message, extra);
       if (code === "unavailable_item" || code === "not_enough_stock" || code === "price_missing" || code === "invalid_cart") await requote();
     };
+    if (res.ok) codes.started(res);
+    // The checkout this one replaces was paid after all: show that order instead of a second payment form.
+    if (res.code === "already_paid" && /^cs_[A-Za-z0-9_]{8,250}$/.test(res.sessionId || "")) { go(`/checkout/success?session_id=${encodeURIComponent(res.sessionId)}`); return; }
+    if (res.code === "code_problem") {
+      started = false; autoStart = !codeRetried; codeRetried = true;
+      setEmbed("idle", TEXT.ckPaymentNotStarted);
+      codes.refused(res);
+      await requote();
+      return;
+    }
     if (!res.ok) { await fail(res.code === "checkout_not_configured" ? TEXT.ckPaymentOff : TEXT.ckPaymentNotStarted, checkoutErrorMessage(res.code, cart.currency, support), retryButton(), res.code); return; }
     if (!StripeCtor) { await fail(TEXT.ckPaymentNotLoaded, TEXT.ckStripeBlocked, retryButton()); return; }
     const mountForm = async (contact) => {
@@ -177,9 +197,9 @@ export function initCheckout(root, opts = {}) {
     status = "loading";
     draw();
     const mine = ++seq;
-    const res = await fetchQuote(fetchFn, cart);
+    const res = await fetchQuote(fetchFn, cart, undefined, codes.extra());
     if (mine !== seq) return;
-    if (res.ok) { quote = res.quote; status = "ok"; } else { status = "error"; }
+    if (res.ok) { quote = res.quote; status = "ok"; codes.update(quote); } else { status = "error"; }
     draw();
   }
 
@@ -201,7 +221,7 @@ export function initCheckout(root, opts = {}) {
   // The cart changed in another tab, or the page came back from the back/forward cache. If the payment form exists it was built for the
   // old cart: start over with a fresh page rather than let someone pay for items they removed.
   const cartChanged = () => {
-    if (started) { window.location.reload(); return; }
+    if (started) { reload(); return; }
     cart = setCurrency(loadCart(storage, pageCurrency), pageCurrency);
     autoStart = true;
     void requote();
@@ -221,6 +241,7 @@ export function initConfirmation(root, opts = {}) {
   const pageCurrency = document.body.getAttribute(ATTR.currency) || "";
   if (kind === "paid" && root.hasAttribute(ATTR.clearCart)) {
     saveCart(storage, clearCart(loadCart(storage, pageCurrency)));
+    forgetCodes(storage, getStorage("sessionStorage"));
     document.dispatchEvent(new CustomEvent(EVENTS.sync));
     return { kind };
   }

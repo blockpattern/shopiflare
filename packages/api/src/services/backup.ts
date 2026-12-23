@@ -14,7 +14,8 @@ export const BACKUP_TABLES = [
   "product_variants", "variant_prices", "price_history", "suppliers", "variant_sources", "orders", "order_items", "order_events",
   "export_batches", "export_profiles", "pages", "nav_items", "content_blocks", "staff", "audit_log", "daily_stats", "refunds",
   "contact_messages", "email_signups", "media_assets", "merchant_center", "merchant_offers", "addon_migrations", "addon_state", "email_optouts", "store_events",
-  "product_files", "order_files", "stock_changes", "customer_accounts", "customer_former_emails", // not customer_sessions and customer_codes: keys to accounts, and short-lived
+  "product_files", "order_files", "stock_changes", "discount_codes", "discount_uses", "gift_cards", "gift_card_entries", "gift_card_holds",
+  "customer_accounts", "customer_former_emails", // not customer_sessions and customer_codes: keys to accounts, and short-lived
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 

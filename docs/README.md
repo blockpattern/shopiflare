@@ -12,6 +12,7 @@ New here? Start with the [README](../README.md).
 | [configuration.md](configuration.md) | Every secret, variable and binding |
 | [email.md](email.md) | Which emails are sent, and what happens at the daily limit |
 | [accounts.md](accounts.md) | Customer accounts: turning them on, privacy text, how they are protected |
+| [discounts-and-gift-cards.md](discounts-and-gift-cards.md) | Discount codes and gift cards: what they do, and how the sums stay right |
 | [backups.md](backups.md) | Backups, restoring one, and taking the database back in time |
 | [merchant-center.md](merchant-center.md) | Google Shopping |
 

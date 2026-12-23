@@ -17,6 +17,7 @@ import { type ThemeOptions, createThemeRegistry } from "./storefront/themes.ts";
 import { CheckoutError, createCheckoutSession } from "./services/checkout.ts";
 import { backupHour } from "./services/backup-store.ts";
 import { clearOldAccountData } from "./services/accounts.ts";
+import { settleOverdue } from "./services/checkout-codes.ts";
 import { flushOutbox } from "./services/email.ts";
 import { pruneRestores } from "./services/restore.ts";
 import { runSync } from "./services/merchant.ts";
@@ -116,11 +117,12 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
         return json({ error: "invalid_cart" }, 400);
       }
       try {
-        const { clientSecret, contact } = await createCheckoutSession(env, input, { request });
+        const { clientSecret, contact, checkoutId } = await createCheckoutSession(env, input, { request });
+        const answer = { clientSecret, ...(checkoutId ? { checkoutId } : {}) };
         // With somebody's address in it, the answer is for them alone.
-        return contact ? new Response(JSON.stringify({ clientSecret, contact }), { headers: { ...JSON_HEADERS, "cache-control": "private, no-store" } }) : json({ clientSecret });
+        return contact ? new Response(JSON.stringify({ ...answer, contact }), { headers: { ...JSON_HEADERS, "cache-control": "private, no-store" } }) : json(answer);
       } catch (err) {
-        if (err instanceof CheckoutError) return json({ error: err.code }, err.status);
+        if (err instanceof CheckoutError) return json({ error: err.code, ...err.extra }, err.status);
         console.error("checkout failed", err);
         return json({ error: "internal_error" }, 500);
       }
@@ -142,6 +144,8 @@ export function createWorker(options: WorkerOptions): ExportedHandler<Env> {
     const late = new Date(controller?.scheduledTime ?? Date.now()).getUTCMinutes() >= 30;
     if (!split || !late) {
       // At most 5 emails, about 30 of the run's 50 queries; the sync needs few, because it writes in groups. One when the add-ons share this run.
+      // Codes held by checkouts that ended without our hearing of it. One query when there are none.
+      ctx.waitUntil(settleOverdue(env, { limit: 3 }).then(() => undefined, (err) => console.error("checkout codes: tidying up failed", err)));
       const emails = flushOutbox(env, addons.length && !split ? { limit: 1 } : {});
       ctx.waitUntil(pruneStockHistory(env));
       ctx.waitUntil(clearOldAccountData(env));

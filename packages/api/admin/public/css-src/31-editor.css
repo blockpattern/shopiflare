@@ -255,3 +255,4 @@
 .pf-t progress{width:100%;height:8px;accent-color:var(--b-fg2)}
 .pf-row .sel{width:auto;max-width:200px}
 .pf-act{display:flex;gap:6px;align-items:center}
+.pf-sw{display:grid;gap:10px;justify-items:start}

@@ -241,6 +241,7 @@ place. If the fetch fails it says so and the same link then works as a normal li
 <div data-sf-checkout data-sf-pk="{stripePublishableKey or empty}" data-sf-support="{ctx.store.supportEmail}">
   <div data-sf-checkout-lines></div>
   <div data-sf-checkout-totals hidden><strong data-sf-checkout-subtotal></strong></div>
+  <div data-sf-checkout-codes></div>   <!-- only when data.codes is true: see "Codes at the checkout" -->
   <p data-sf-checkout-status role="status" class="sf-sr-only"></p>
   <div data-sf-checkout-error role="alert" hidden></div>
   <div data-sf-checkout-embed data-state="idle"><p data-sf-checkout-note></p><div id="sf-checkout-mount" data-sf-checkout-mount></div></div>
@@ -368,3 +369,18 @@ header menu already has the link. Pages are cached and the same for everybody, s
 `/account` works in every theme: the engine writes the forms and the theme's `page` function draws them. To style them, use the classes `form`, `frow`, `field`, `btn`, `btn--quiet`, `alert`,
 `small`, `muted`, and `.sf-acc` around them all. A theme that wants its own page adds `account(ctx, data)`; print `data.bodyHtml` raw and give the page one `h1`, `data.title`.
 A checkout script of your own can pass `contact` from the answer of `/api/checkout` to `createForm({ contacts: [contact] })`.
+
+## Codes at the checkout
+Both optional and absent in a store that uses no codes, so a theme without them keeps working: shoppers then have no field for a code.
+- `CheckoutPageData.codes?: true`. Print an empty `<div data-sf-checkout-codes></div>` after the totals, only when it is true. `checkout.js` draws the
+  field, what came off with a button to remove it, and "To pay". Its parts have the classes `.sf-ck__codebox`, `.sf-ck__codein`, `.sf-ck__codebtn` and
+  `.sf-ck__sum`; the shared stylesheet makes them follow your `--sf-*` colours.
+- `OrderPublicView.adjustments?: { label: string; amountMinor: number }[]`. On the confirmation and order pages, one line for each between the subtotal and
+  the total. The amounts are negative. Without these lines, the subtotal and the total of such an order do not add up on your page.
+
+## Gift cards
+Optional too. A store that sells none has none of these.
+- `ProductPageData.digital.giftCard?: true`. Say "Gift card" and that the code appears after the payment, instead of "Digital download".
+- `OrderPublicView.giftCards?: { code: string | null; amountMinor: number; note: string | null }[]`. On the confirmation and order pages, show each code in plain text that is
+  easy to select, with its amount, and `note` when there is one. **A theme without this hides from buyers what they paid for** (they still get it by email), so add it
+  before you sell gift cards.

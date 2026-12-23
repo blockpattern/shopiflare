@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Admin, addOrder, bootAdmin } from "./dom-harness.ts";
+import { type Admin, addGiftCard, addOrder, bootAdmin } from "./dom-harness.ts";
 import { CAPABILITIES } from "./fixtures/capabilities.ts";
 // @ts-expect-error plain JS module
 import { confirmDialog, h, modal } from "../public/js/lib/ui.js";
 
 let a: Admin;
-beforeAll(async () => { a = await bootAdmin({ setup: (db) => { addOrder(db); addOrder(db, "ord_2", 1002); db.raw.exec("INSERT INTO suppliers (id, brand_id, name, kind) VALUES ('sup_d', 1, 'A supplier', 'dsers')"); db.raw.exec("UPDATE orders SET needs_review = 1 WHERE id = 'ord_2'"); } }); }, 30_000);
+beforeAll(async () => { a = await bootAdmin({ setup: (db) => { addOrder(db); addOrder(db, "ord_2", 1002); addGiftCard(db); db.raw.exec("INSERT INTO suppliers (id, brand_id, name, kind) VALUES ('sup_d', 1, 'A supplier', 'dsers')"); db.raw.exec("UPDATE orders SET needs_review = 1 WHERE id = 'ord_2'"); } }); }, 30_000);
 afterAll(() => a.dom.window.close());
 
 describe("nothing the admin could do is out of reach", () => {

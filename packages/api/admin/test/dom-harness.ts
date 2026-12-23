@@ -78,3 +78,9 @@ export function addOrder(db: ShimD1, id = "ord_1", number = 1001): void {
      VALUES (?, 1, ?, ?, 'kari@example.net', 'Kari Sample', '1 Test St', 'Testville', '2000', 'US', 'USD', 2400, 2400, 'paid', 'unfulfilled', 'pi_test')`,
   ).run(id, number, `cs_${id}`);
 }
+
+/** A gift card with 20.00 of 50.00 left; `soldBy` makes it one that an order bought. The code is ABCD-EFGH-JKMN-PQRS. */
+export function addGiftCard(db: ShimD1, id = "gft_test", soldBy: string | null = null): void {
+  db.raw.prepare("INSERT INTO gift_cards (id, code, last4, currency, initial_minor, balance_minor, order_id, created_by) VALUES (?, 'ABCDEFGHJKMNPQRS', 'PQRS', 'USD', 5000, 2000, ?, 'owner@demo.local')").run(id, soldBy);
+  db.raw.prepare("INSERT INTO gift_card_entries (id, card_id, kind, amount_minor, balance_minor, order_id, actor) VALUES (?, ?, 'issued', 5000, 5000, ?, 'owner@demo.local'), (?, ?, 'adjust', -3000, 2000, NULL, 'owner@demo.local')").run(`${id}_1`, id, soldBy, `${id}_2`, id);
+}

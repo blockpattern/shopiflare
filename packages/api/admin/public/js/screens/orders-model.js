@@ -27,6 +27,10 @@ export function normalizeOrder(o) {
     currency: o.currency ?? "",
     subtotalMinor: v("subtotalMinor", "subtotal_minor") ?? null,
     totalMinor: v("totalMinor", "total_minor") ?? 0,
+    discountMinor: v("discountMinor", "discount_minor") ?? 0,
+    giftCardMinor: v("giftCardMinor", "gift_card_minor") ?? 0,
+    giftCardRefundedMinor: v("giftCardRefundedMinor", "gift_card_refunded_minor") ?? 0,
+    discountCode: v("discountCode", "discount_code") ?? "",
     refundedMinor: v("refundedMinor", "refunded_minor") ?? 0,
     paymentStatus: v("paymentStatus", "payment_status") ?? "paid",
     fulfillmentStatus: v("fulfillmentStatus", "fulfillment_status") ?? "unfulfilled",
@@ -75,6 +79,7 @@ export function normalizeItem(i) {
     productId: v("productId", "product_id") ?? "",
     supplier: normalizeSupplier(i.supplier),
     requiresShipping: v("requiresShipping", "requires_shipping") === undefined ? true : !!v("requiresShipping", "requires_shipping"),
+    giftCard: !!v("giftCard", "gift_card"),
     quantity: i.quantity ?? 1,
     stockTaken: v("stockTaken", "stock_taken") ?? 0, // off the stock count, and how many of those came back
     stockReturned: v("stockReturned", "stock_returned") ?? 0,
@@ -224,6 +229,17 @@ export function validateRefund(text, remainingMinor) {
   if (minor <= 0) return { ok: false, error: "The amount must be more than zero" };
   if (minor > remainingMinor) return { ok: false, error: "That is more than the remaining refundable amount" };
   return { ok: true, minor };
+}
+
+/** Two amounts typed for one refund: what goes back through the payment provider, and what goes back on the gift card. Empty counts as nothing. */
+export function validateSplitRefund(cardText, giftText, cardLeft, giftLeft) {
+  const one = (text, left) => (String(text || "").trim() === "" || parseMoney(text) === 0 ? { ok: true, minor: 0 } : validateRefund(text, left));
+  const card = one(cardText, cardLeft);
+  const gift = one(giftText, giftLeft);
+  if (!card.ok) return { ok: false, error: `Card payment: ${card.error.toLowerCase()}` };
+  if (!gift.ok) return { ok: false, error: `Gift card: ${gift.error.toLowerCase()}` };
+  if (card.minor + gift.minor === 0) return { ok: false, error: "Enter an amount to refund" };
+  return { ok: true, card: card.minor, gift: gift.minor };
 }
 
 /** Real margin only when cost and price share a currency; otherwise null (no exchange-rate guessing). */

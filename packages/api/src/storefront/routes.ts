@@ -8,6 +8,8 @@ import { type BuiltContext, type StoreBase, absoluteUrl, buildSiteContext, loadS
 import { RULES, clientAddress, hitRateLimit } from "../services/storefront-ratelimit.ts";
 import { breadcrumbLd, buildSitemap, robotsTxt } from "../services/storefront-seo.ts";
 import { toIso } from "../services/storefront-util.ts";
+import { codesOffered } from "../services/checkout-codes.ts";
+import { withoutSecrets } from "../services/gift-cards.ts";
 import { downloadFile } from "../services/order-files.ts";
 import { getOrderBySession, getOrderByToken, lookupOrderToken, SESSION_PATTERN } from "../services/tracking.ts";
 import { handleAccount } from "./account.ts";
@@ -299,8 +301,8 @@ async function renderPage(route: Route, env: Env, page: Page, url: URL, draft: P
       case "contact":
         return html(theme.contact(ctx, contactData(ctx, "idle", null)));
       case "checkout": {
-        const addonHtml = await checkoutHtml(env, addons, page.deps);
-        return html(theme.checkout(ctx, { ...(addonHtml ? { addonHtml } : {}), meta: noindexMeta(ctx, "Checkout", "Review your order.", url.pathname), allowedCountries: base.brand.allowedCountries, ...(base.brand.hasDigital ? { digital: true as const } : {}), stripePublishableKey: /^pk_(test|live)_[A-Za-z0-9]{10,}$/.test(env.STRIPE_PUBLISHABLE_KEY ?? "") ? env.STRIPE_PUBLISHABLE_KEY! : null }));
+        const [addonHtml, codes] = await Promise.all([checkoutHtml(env, addons, page.deps), codesOffered(env)]);
+        return html(theme.checkout(ctx, { ...(addonHtml ? { addonHtml } : {}), meta: noindexMeta(ctx, "Checkout", "Review your order.", url.pathname), allowedCountries: base.brand.allowedCountries, ...(base.brand.hasDigital ? { digital: true as const } : {}), ...(codes ? { codes: true as const } : {}), stripePublishableKey: /^pk_(test|live)_[A-Za-z0-9]{10,}$/.test(env.STRIPE_PUBLISHABLE_KEY ?? "") ? env.STRIPE_PUBLISHABLE_KEY! : null }));
       }
       case "sitemap":
         return new Response(await buildSitemap(env, ctx, base), { status: 200, headers: { "content-type": "application/xml; charset=utf-8" } });
@@ -427,6 +429,9 @@ async function handlePost(route: Route, request: Request, env: Env, deps: SiteDe
     // A miss, a wrong email and a malformed reference all produce the same response (never reveal which part was wrong).
     const token = await lookupOrderToken(env, base, reference, email);
     if (!token) return form(GENERIC_TRACK_ERROR, reference, 200);
+    // An order number and an email are not enough to be handed gift card codes, nor the link of the page that has them.
+    const order = await getOrderByToken(env, base, token);
+    if (order?.giftCards) return html(theme.trackResult(ctx, { meta: noindexMeta(ctx, `Order ${order.reference}`, "Order status.", "/track"), order: withoutSecrets(order) }), 200, PRIVATE);
     return redirect(`/order/${encodeURIComponent(token)}`, 303);
   }
 

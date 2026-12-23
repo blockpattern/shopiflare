@@ -26,7 +26,7 @@ export function checkoutMain(ctx: SiteContext, d: CheckoutPageData): string {
   const where = d.allowedCountries.length ? `<p class="small muted"${posted}>Delivery addresses are accepted in ${esc(countryNames(d.allowedCountries))}.</p>` : "";
   const unavailable = `Checkout is not available yet. Please try again later${ctx.store.supportEmail ? ` or email ${ctx.store.supportEmail}` : ""}.`;
   const order = `<div data-sf-checkout-lines aria-busy="true"><p class="muted">Checking your cart.</p></div>
-<div class="flow__totals" data-sf-checkout-totals hidden><div class="row row--total"><span>Subtotal</span><strong data-sf-checkout-subtotal></strong></div>${ctx.policy.shipping ? `<p class="small muted"${posted}>${esc(ctx.policy.shipping)}</p>` : ""}</div>
+<div class="flow__totals" data-sf-checkout-totals hidden><div class="row row--total"><span>Subtotal</span><strong data-sf-checkout-subtotal></strong></div>${ctx.policy.shipping ? `<p class="small muted"${posted}>${esc(ctx.policy.shipping)}</p>` : ""}</div>${d.codes ? `\n<div data-sf-checkout-codes></div>` : ""}
 <p class="sf-sr-only" data-sf-checkout-status role="status"></p>${d.addonHtml ?? ""}
 ${policyFacts(ctx, posted)}`;
   const pay = `<div class="alert" data-sf-checkout-error role="alert" hidden></div>
@@ -51,6 +51,12 @@ function filesView(o: OrderPublicView): string {
   return `<h2 class="sub">Your files</h2><ul class="files">${rows}</ul>`;
 }
 
+/** The gift cards the order bought: the code, ready to copy. */
+function giftCardsView(o: OrderPublicView, m: (n: number) => string): string {
+  if (!o.giftCards?.length) return "";
+  return `<h2 class="sub">${o.giftCards.length === 1 ? "Your gift card" : "Your gift cards"}</h2><ul class="giftc">${o.giftCards.map((c) => `<li><p class="giftc__a">${m(c.amountMinor)}</p>${c.code ? `<p class="giftc__c">${esc(c.code)}</p>` : ""}${c.note ? `<p class="small">${esc(c.note)}</p>` : ""}</li>`).join("")}</ul>${o.giftCards.some((c) => c.code) ? `<p class="small muted">Type the code at the checkout to pay with it. Whoever has the code can spend it, so keep it safe.</p>` : ""}`;
+}
+
 function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const sym = symbolFor(ctx, o.currency);
   const m = (n: number): string => esc(formatMoney(n, sym));
@@ -58,9 +64,9 @@ function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const timeline = o.timeline.length ? `<h3 class="sub">Progress</h3><ol class="timeline">${o.timeline.map((t) => `<li${t.current ? ' aria-current="step"' : ""} class="${t.done ? "is-done" : ""}${t.current ? " is-current" : ""}"><span>${esc(t.label)}</span>${t.at ? `<span class="muted small"> ${esc(t.at.slice(0, 10))}</span>` : ""}</li>`).join("")}</ol>` : "";
   const tr = o.tracking;
   const tracking = tr && (tr.number || tr.url) ? `<h3 class="sub">Tracking</h3><p>${tr.carrier ? `${esc(tr.carrier)}: ` : ""}${tr.url ? `<a href="${esc(href(tr.url))}" rel="noopener">${esc(tr.number || "Track the parcel")}</a>` : esc(tr.number ?? "")}</p>` : "";
-  return `${filesView(o)}<dl class="plain-facts plain-facts--inline"><div><dt>Order</dt><dd>${esc(o.reference)}</dd></div><div><dt>Placed</dt><dd>${esc(o.createdAt.slice(0, 10))}</dd></div>${o.digitalOnly ? "" : `<div><dt>Delivering to</dt><dd>${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}</dd></div>`}</dl>
+  return `${filesView(o)}${giftCardsView(o, m)}<dl class="plain-facts plain-facts--inline"><div><dt>Order</dt><dd>${esc(o.reference)}</dd></div><div><dt>Placed</dt><dd>${esc(o.createdAt.slice(0, 10))}</dd></div>${o.digitalOnly ? "" : `<div><dt>Delivering to</dt><dd>${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}</dd></div>`}</dl>
 <ul class="ord">${items}</ul>
-<div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div><div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}`;
+<div class="flow__totals"><div class="row"><span>Subtotal</span><span>${m(o.subtotalMinor)}</span></div>${(o.adjustments ?? []).map((a) => `<div class="row"><span>${esc(a.label)}</span><span>${m(a.amountMinor)}</span></div>`).join("")}<div class="row row--total"><span>Total (${esc(o.currency)})</span><strong>${m(o.totalMinor)}</strong></div></div>${timeline}${tracking}`;
 }
 
 export function confirmationMain(ctx: SiteContext, d: ConfirmationData): string {

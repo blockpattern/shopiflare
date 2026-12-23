@@ -54,7 +54,7 @@ export async function fetchOrderCounts() {
 export async function fetchOrder(id) {
   const res = await api.get(`/api/admin/orders/${encodeURIComponent(id)}`);
   await ensurePrefix();
-  return { order: normalizeOrder(res.order), items: (res.items || []).map(normalizeItem), events: (res.events || []).map(normalizeEvent), files: res.files || null };
+  return { order: normalizeOrder(res.order), items: (res.items || []).map(normalizeItem), events: (res.events || []).map(normalizeEvent), files: res.files || null, giftCards: res.giftCards || null };
 }
 
 /** POST /api/admin/orders/:id/transition { to, trackingNumber?, trackingCarrier?, note?, allowBackward? }. The server drops allowBackward for staff. */
@@ -88,6 +88,11 @@ export async function fetchRefunds(id) {
 }
 /** POST /api/admin/orders/:id/refunds { amountMinor?, reason, note? } (owner) -> { refund, order } */
 export const createRefund = (id, body) => api.post(`/api/admin/orders/${encodeURIComponent(id)}/refunds`, body);
+
+/** POST /api/admin/orders/:id/gift-card-refund { amountMinor?, note? } (owner) -> { amountMinor, order }: puts the gift card part of the order back on the card. */
+export const refundToGiftCard = (id, body) => api.post(`/api/admin/orders/${encodeURIComponent(id)}/gift-card-refund`, body);
+/** PATCH /api/admin/gift-cards/:id { active, reason? } (owner) */
+export const switchGiftCard = (id, body) => api.patch(`/api/admin/gift-cards/${encodeURIComponent(id)}`, body);
 
 /**
  * GET /api/admin/order-export?<same filters as the list> -> a CSV file (500 rows at most; `X-Export-Truncated: 1` when more matched).

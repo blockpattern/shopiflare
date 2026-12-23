@@ -3,10 +3,11 @@ import type { Env } from "../env.ts";
 import { ServiceError } from "../errors.ts";
 import { auditStatement } from "./audit.ts";
 import { emailConfigured } from "./email-config.ts";
+import { giftCardEmail, giftCardsText } from "./gift-cards.ts";
 import { downloadsText } from "./order-files.ts";
 import { loadEmailTemplates } from "./settings.ts";
 import { renderOversold } from "./stock-email.ts";
-import { referenceFor } from "./tracking.ts";
+import { orderAdjustments, referenceFor } from "./tracking.ts";
 
 // Outbound email through Resend, using `fetch` only (no SDK).
 //
@@ -39,7 +40,7 @@ export const CONTACT_EMAIL_DAILY_CAP = 15;
 /** The free plan's day. What add-ons (DEFAULT_DAILY_LIMIT in addons/emails.ts) and contact notices may use leaves at least 15 of it for orders. */
 export const FREE_PLAN_DAY = 100;
 
-export type EmailKind = "order_confirmation" | "contact_notification" | "oversold" | "account_email_changed";
+export type EmailKind = "order_confirmation" | "contact_notification" | "oversold" | "account_email_changed" | "gift_card";
 
 export { emailConfigured };
 
@@ -145,21 +146,28 @@ function withDownloads(body: string, has: boolean): string {
 async function renderOrderConfirmation(env: Env, row: OutboxRow): Promise<Rendered | null> {
   const brandId = getBrandId(env);
   const order = await env.DB.prepare(
-    "SELECT o.id, o.number, o.public_token, o.customer_name, o.currency, o.total_minor, o.tracking_number, o.payment_status, o.fulfillment_status, b.name AS store_name, b.order_prefix, b.domain, b.support_email " +
+    "SELECT o.id, o.number, o.public_token, o.customer_name, o.currency, o.subtotal_minor, o.total_minor, o.discount_minor, o.discount_code, o.gift_card_minor, o.tracking_number, o.payment_status, o.fulfillment_status, b.name AS store_name, b.order_prefix, b.domain, b.support_email " +
       "FROM orders o JOIN brands b ON b.id = o.brand_id WHERE o.brand_id = ? AND o.id = ?",
   )
     .bind(brandId, row.ref)
-    .first<{ id: string; number: number; public_token: string | null; customer_name: string; currency: string; total_minor: number; tracking_number: string | null; payment_status: string; fulfillment_status: string; store_name: string; order_prefix: string; domain: string; support_email: string }>();
+    .first<{ id: string; number: number; public_token: string | null; customer_name: string; currency: string; subtotal_minor: number; total_minor: number; discount_minor: number; discount_code: string | null; gift_card_minor: number; tracking_number: string | null; payment_status: string; fulfillment_status: string; store_name: string; order_prefix: string; domain: string; support_email: string }>();
   if (!order) return null;
   const items = (
-    await env.DB.prepare("SELECT product_title, variant_title, quantity, unit_price_minor, requires_shipping FROM order_items WHERE brand_id = ? AND order_id = ? ORDER BY rowid LIMIT 100")
+    await env.DB.prepare("SELECT product_title, variant_title, quantity, unit_price_minor, requires_shipping, gift_card FROM order_items WHERE brand_id = ? AND order_id = ? ORDER BY rowid LIMIT 100")
       .bind(brandId, order.id)
-      .all<{ product_title: string; variant_title: string; quantity: number; unit_price_minor: number; requires_shipping: number }>()
+      .all<{ product_title: string; variant_title: string; quantity: number; unit_price_minor: number; requires_shipping: number; gift_card: number }>()
   ).results;
-  const downloads = items.some((i) => i.requires_shipping === 0) ? await downloadsText(env, order, `https://${order.domain}`) : "";
-  const summary = items
-    .map((i) => `${i.quantity} x ${i.product_title}${i.variant_title && i.variant_title !== "Default" ? ` (${i.variant_title})` : ""} - ${formatMinor(i.quantity * i.unit_price_minor, order.currency)}`)
-    .join("\n");
+  // Files and gift cards: what the customer came for, in the same place of the owner's wording.
+  const downloads = [
+    items.some((i) => i.requires_shipping === 0 && i.gift_card !== 1) ? await downloadsText(env, order, `https://${order.domain}`) : "",
+    items.some((i) => i.gift_card === 1) ? await giftCardsText(env, order.id) : "",
+  ].filter(Boolean).join("\n\n");
+  // Part of the summary, so an owner's own wording shows it too.
+  const off = orderAdjustments(order);
+  const summary = [
+    ...items.map((i) => `${i.quantity} x ${i.product_title}${i.variant_title && i.variant_title !== "Default" ? ` (${i.variant_title})` : ""} - ${formatMinor(i.quantity * i.unit_price_minor, order.currency)}`),
+    ...(off.length > 0 ? ["", `Subtotal: ${formatMinor(order.subtotal_minor, order.currency)}`, ...off.map((a) => `${a.label}: ${formatMinor(a.amountMinor, order.currency)}`)] : []),
+  ].join("\n");
   const templates = await loadEmailTemplates(env);
   const t = templates.order_confirmation;
   const vars: Record<string, string> = {
@@ -209,6 +217,11 @@ async function renderAccountEmailChanged(env: Env, row: OutboxRow): Promise<Rend
   const store = oneLine(brand.name);
   const text = `Your account at ${store} now uses another email address, so this one no longer signs in to it.\n\nIf that was not you, reply to this email.\n\n${store}`;
   return { to: row.to_email, replyTo: brand.support_email, subject: `Your email address at ${store} was changed`.slice(0, 200), text, tags: [{ name: "kind", value: "account_email_changed" }] };
+}
+
+async function renderGiftCard(env: Env, row: OutboxRow): Promise<Rendered | null> {
+  const mail = await giftCardEmail(env, row.ref);
+  return mail && { to: row.to_email, replyTo: mail.replyTo, subject: oneLine(mail.subject).slice(0, 200), text: mail.text, tags: [{ name: "kind", value: "gift_card" }] };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -274,9 +287,9 @@ async function sendRow(env: Env, row: OutboxRow, fetchImpl: typeof fetch): Promi
     await finish(env, row, "failed", { error, noTry: true });
     return { id: row.id, status: "failed", error };
   }
-  const rendered = row.kind === "order_confirmation" ? await renderOrderConfirmation(env, row) : row.kind === "contact_notification" ? await renderContactNotification(env, row) : row.kind === "oversold" ? await renderOversold(env, row) : row.kind === "account_email_changed" ? await renderAccountEmailChanged(env, row) : null;
+  const rendered = row.kind === "order_confirmation" ? await renderOrderConfirmation(env, row) : row.kind === "contact_notification" ? await renderContactNotification(env, row) : row.kind === "oversold" ? await renderOversold(env, row) : row.kind === "account_email_changed" ? await renderAccountEmailChanged(env, row) : row.kind === "gift_card" ? await renderGiftCard(env, row) : null;
   if (!rendered) {
-    await finish(env, row, "failed", { error: "nothing to send: the order or message no longer exists" });
+    await finish(env, row, "failed", { error: "nothing to send: the order, message or gift card is no longer there" });
     return { id: row.id, status: "failed", error: "source record not found" };
   }
   // Written down first, so a run that is stopped half way leaves a trace.

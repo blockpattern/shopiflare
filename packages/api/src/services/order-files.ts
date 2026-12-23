@@ -102,8 +102,8 @@ export async function orderFilesPlan(env: Env, orderId: string, items: DigitalIt
   return { statements: [statement], missing };
 }
 
-export const deliveredStatement = (env: Env, orderId: string, actor: string): D1PreparedStatement =>
-  env.DB.prepare("INSERT INTO order_events (id, order_id, brand_id, type, message, actor) VALUES (?, ?, ?, 'delivered', 'Files ready to download.', ?)").bind(newId("oev"), orderId, getBrandId(env), actor);
+export const deliveredStatement = (env: Env, orderId: string, actor: string, text = "Files ready to download."): D1PreparedStatement =>
+  env.DB.prepare("INSERT INTO order_events (id, order_id, brand_id, type, message, actor) VALUES (?, ?, ?, 'delivered', ?, ?)").bind(newId("oev"), orderId, getBrandId(env), text, actor);
 
 // ------------------------------------------------------------------ what the customer sees
 
@@ -285,7 +285,7 @@ async function loadDigitalOrder(env: Env, orderId: string) {
     .bind(brandId, orderId)
     .first<OrderState & { id: string; requires_shipping: number; customer_email: string }>();
   if (!order) throw notFound("order");
-  const items = (await env.DB.prepare("SELECT product_id, variant_id, product_title FROM order_items WHERE brand_id = ? AND order_id = ? AND requires_shipping = 0").bind(brandId, orderId).all<{ product_id: string; variant_id: string; product_title: string }>()).results;
+  const items = (await env.DB.prepare("SELECT product_id, variant_id, product_title FROM order_items WHERE brand_id = ? AND order_id = ? AND requires_shipping = 0 AND gift_card = 0").bind(brandId, orderId).all<{ product_id: string; variant_id: string; product_title: string }>()).results;
   if (items.length === 0) throw new ServiceError("no_files", "this order has no digital products", 409);
   return { order, items };
 }

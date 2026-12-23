@@ -60,7 +60,7 @@ const ofProduct = { within: { col: "product_id", table: "products" }, parents: [
 
 /** `content_blocks` rows by key. A key that is in none of these lists is not brought back (test/restore.test.ts looks for forgotten ones). */
 export const DESIGN_BLOCKS: readonly string[] = [...CONTENT_KEYS, "theme"];
-export const SETTINGS_BLOCKS: readonly string[] = ["settings.checkout", "settings.emails", "settings.downloads"];
+export const SETTINGS_BLOCKS: readonly string[] = ["settings.checkout", "settings.emails", "settings.downloads", "settings.stock", "settings.accounts"];
 export const PRODUCT_BLOCKS: readonly string[] = ["pricing_rule"];
 /** Known and left alone, with the reason. */
 export const SKIPPED_BLOCKS: Record<string, string> = { "settings.backups": "turning weekly backups off by restoring one would be a trap" };
@@ -83,9 +83,11 @@ export const RESTORE = {
   // A variant that was ordered, or has a file for sale, stays and is sold out: orders and downloads point at it.
   product_variants: [
     exact("products", {
-      unique: ["sku"], later: "delete", ...ofProduct,
+      unique: ["sku"], keep: ["stock_count"], later: "delete", ...ofProduct,
       unless: "(EXISTS (SELECT 1 FROM order_items x WHERE x.brand_id = t.brand_id AND x.variant_id = t.id) OR EXISTS (SELECT 1 FROM product_files x WHERE x.brand_id = t.brand_id AND x.product_id = t.product_id AND x.variant_id = t.id))",
       laterKept: { set: "in_stock = 0" },
+      // Whether a counted variant can be bought follows from its count, which stayed.
+      after: "UPDATE product_variants SET in_stock = CASE WHEN stock_count > 0 OR stock_backorder = 1 THEN 1 ELSE 0 END WHERE brand_id = :b AND stock_count IS NOT NULL AND id IN :rows AND in_stock <> CASE WHEN stock_count > 0 OR stock_backorder = 1 THEN 1 ELSE 0 END",
     }),
   ],
   product_media: [exact("products", { later: "delete", ...ofProduct, refs: [{ col: "variant_id", table: "product_variants" }] })],
@@ -112,17 +114,28 @@ export const RESTORE = {
   media_assets: [add("design", { same: ["r2_key"] })],
   export_profiles: [exact("settings", { later: "keep" })],
 
+  // The codes come back as they were; how often each was used stays as it is now.
+  discount_codes: [exact("products", { unique: ["code"], keep: ["uses"], later: { set: "active = 0" } })],
+
   export_batches: [add("orders")],
   orders: [add("orders", { same: ["stripe_session_id", "public_token"] })],
   order_items: [add("orders", { parent: { col: "order_id", table: "orders" } })],
   order_events: [add("orders", { parent: { col: "order_id", table: "orders" } })],
   refunds: [add("orders", { parent: { col: "order_id", table: "orders" } })],
   order_files: [add("orders", { parent: { col: "order_id", table: "orders" } })],
+  discount_uses: [add("orders", { parent: { col: "order_id", table: "orders" } })],
+  // A card that exists keeps its balance and its entries. One that is missing comes back with both; undoing leaves it when it was used since.
+  gift_cards: [add("orders", { same: ["code"], staysIf: "EXISTS (SELECT 1 FROM gift_card_entries x WHERE x.card_id = t.id AND datetime(x.created_at) > datetime(:at))" })],
+  gift_card_entries: [add("orders", { parent: { col: "card_id", table: "gift_cards" } })],
   contact_messages: [add("orders")],
   email_signups: [add("orders", { same: ["email"] })],
   // Taking an unsubscribe away could write to somebody who said no.
   email_optouts: [add("orders", { stays: true })],
 
+  gift_card_holds: { never: "payments that were open at that moment; a used one is in the card's entries" },
+  stock_changes: { never: "the count stays as it is now, and so does its history" },
+  customer_accounts: { never: "somebody who deleted their account stays deleted; signing in again makes a new one, with the orders of that address" },
+  customer_former_emails: { never: "belongs to accounts, and is kept for a short time only" },
   staff: { never: "bringing back who may sign in could lock the owner out, or let somebody back in" },
   audit_log: { never: "the record of what happened, this restore included" },
   daily_stats: { never: "counted again from the orders that come back" },

@@ -39,6 +39,25 @@ install that already runs this code from `core/`: the schema and behaviour are i
   the sender of emails (`EMAIL_FROM`) once the Resend key is there. It names Cloudflare Access's menus as they are now, says which email address must be able to sign in, and
   says that two free services ask for a way to pay.
 
+### Gift cards (added before the first tagged release)
+- Sell them (a product with "This is a gift card" on; each variant is an amount) or make them by hand in Marketing > Gift cards. Shoppers pay with up to three of them, next to one
+  discount code. Refunds put the gift card part back on the card. See `docs/discounts-and-gift-cards.md`.
+- **Migration 0026** adds `gift_cards`, `gift_card_entries`, `gift_card_holds`, and defaulted columns on products, orders and order items. Run it before deploying.
+- `orders.total_minor` is still only what Stripe took. An add-on that adds up an order must also take off `discount_minor` and `gift_card_minor`.
+- `payment_status` is `refunded` when both the card payment and the gift card part went back.
+- Backups now contain gift card codes, which are as good as money. Keep them where nobody else can read them.
+- Themes of your own: print `OrderPublicView.giftCards` before you sell gift cards. See "Gift cards" in `docs/themes.md`.
+
+### Discount codes (added before the first tagged release)
+- Marketing > Discounts: a percentage or an amount for each currency, first and last day, minimum spend, a limit, once per customer, the whole order or chosen products and
+  categories. Shoppers type the code on the checkout page. See `docs/discounts-and-gift-cards.md`.
+- **Migration 0025** adds `discount_codes`, `discount_uses`, and `discount_minor` and `discount_code` on orders. Run it before deploying. A store without codes shows the
+  same pages and sends Stripe the same request as before.
+- Recommended: add the event `checkout.session.expired` to the store's Stripe webhook. Then a code held by an abandoned checkout is free right away; without it, the
+  store asks Stripe within the hour (it needs the cron that new stores have).
+- An order whose total at Stripe is not its subtotal minus its discount is now held for review.
+- Themes of your own: print `data-sf-checkout-codes` and `OrderPublicView.adjustments` to show codes. See "Codes at the checkout" in `docs/themes.md`.
+
 ### What add-ons can do (added before the first tagged release)
 - Add-ons can now keep their own tables, hear about orders and sign-ups, work once an hour, add to public pages, answer addresses under `/x/<id>/` and send
   email with one shared unsubscribe list and a daily limit. See `docs/addons.md`. A store without add-ons serves the same pages as before.

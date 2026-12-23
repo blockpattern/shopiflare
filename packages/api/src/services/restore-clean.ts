@@ -155,6 +155,15 @@ const CLEAN: Record<string, Clean> = {
     // A key outside `files/` would turn a download link into a way to any object in the bucket, backups included.
     if (!/^files\/[A-Za-z0-9_\/-]{1,280}$/.test(String(r["r2_key"])) || !/^[A-Za-z0-9_-]{16,64}$/.test(String(r["token"]))) drop();
   },
+  discount_codes(r, fix) {
+    if (has(r, "percent_bp") && !(Number(r["percent_bp"]) >= 1 && Number(r["percent_bp"]) <= 10_000)) drop();
+    for (const c of ["amounts_json", "minimums_json"]) if (has(r, c)) { const v = parse(r[c]); if (typeof v !== "object" || v === null || Array.isArray(v) || !Object.entries(v).every(([k, n]) => CURRENCY.test(k) && Number.isSafeInteger(n) && (n as number) >= 0)) drop(); }
+    list(r, fix, "product_ids_json", text);
+    list(r, fix, "collection_ids_json", text);
+  },
+  discount_uses(r) { amount(r, "amount_minor"); },
+  gift_cards(r) { amount(r, "initial_minor"); amount(r, "balance_minor"); if (!CURRENCY.test(String(r["currency"])) || Number(r["balance_minor"]) > Number(r["initial_minor"])) drop(); },
+  gift_card_entries(r) { amount(r, "balance_minor"); },
   contact_messages(r) { oneOf(r, "status", MESSAGE_STATUSES); },
   email_signups(r) { if (!EMAIL.test(String(r["email"]))) drop(); },
   email_optouts(r) { if (!EMAIL.test(String(r["email"]))) drop(); },

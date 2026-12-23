@@ -24,7 +24,7 @@ function run(args, { quiet = false, may = false } = {}) {
   return r;
 }
 /** Tables that are not the owner's work, or that Cloudflare fills in itself. Add-ons make their own tables online when they are first used there. */
-const LEAVE = new Set(["d1_migrations", "audit_log", "contact_messages", "customer_accounts", "customer_codes", "customer_former_emails", "customer_sessions", "daily_stats", "email_outbox", "email_signups", "export_batches", "merchant_center", "merchant_offers", "order_events", "order_files", "order_items", "orders", "price_history", "rate_limits", "refunds", "store_events", "email_optouts", "webhook_events"]);
+const LEAVE = new Set(["d1_migrations", "audit_log", "contact_messages", "customer_accounts", "customer_codes", "customer_former_emails", "customer_sessions", "daily_stats", "discount_uses", "email_outbox", "email_signups", "export_batches", "gift_card_entries", "gift_card_holds", "gift_cards", "merchant_center", "merchant_offers", "order_events", "order_files", "order_items", "orders", "price_history", "rate_limits", "refunds", "store_events", "email_optouts", "webhook_events"]);
 const mine = (t) => !LEAVE.has(t) && !/^(sqlite_|_cf_|an_|addon_)/.test(t);
 const json = (r) => { const i = String(r.stdout).search(/[[{]\s*["{\]]/); try { return JSON.parse(r.stdout.slice(i)); } catch { return null; } };
 const where = local ? "--local" : "--remote";
@@ -56,6 +56,7 @@ async function bringLocal() {
   const file = join(".wrangler", "bring.sql");
   run(["d1", "export", "DB", "--local", "--no-schema", ...tables.flatMap((t) => ["--table", t]), "--output", file, "--skip-confirmation"], { quiet: true });
   run(["d1", "execute", "DB", "--remote", "--yes", "--file", file], { quiet: true });
+  run(["d1", "execute", "DB", "--remote", "--yes", "--command", "UPDATE discount_codes SET uses = 0"], { quiet: true }); // test orders stay behind, so their uses do too
   if (lost.length) say(`  Not found on this computer, so not online either: ${lost.join(", ")}`);
   return true;
 }

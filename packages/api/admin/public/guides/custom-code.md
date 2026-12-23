@@ -280,7 +280,7 @@ function orderView(ctx: SiteContext, o: OrderPublicView): string {
   const m = (n: number): string => esc(formatMoney(n, ctx.store.currencies.find((c) => c.currency === o.currency)?.symbol ?? `${o.currency} `));
   const t = o.tracking;
   return `<p>Order <strong>${esc(o.reference)}</strong>, delivering to ${esc(o.shipTo.city)}, ${esc(o.shipTo.country)}.</p>
-<ul>${o.items.map((i) => `<li>${esc(i.title)} (${esc(i.variantTitle)}), quantity ${Number(i.quantity)}: ${m(i.unitPriceMinor * i.quantity)}</li>`).join("")}</ul><p>Total: <strong>${m(o.totalMinor)}</strong> ${esc(o.currency)}</p>
+<ul>${o.items.map((i) => `<li>${esc(i.title)} (${esc(i.variantTitle)}), quantity ${Number(i.quantity)}: ${m(i.unitPriceMinor * i.quantity)}</li>`).join("")}</ul>${(o.giftCards ?? []).map((c) => `<p>Gift card ${m(c.amountMinor)}: <strong>${esc(c.code ?? "")}</strong> ${esc(c.note ?? "")}</p>`).join("")}${(o.adjustments ?? []).map((a) => `<p>${esc(a.label)}: ${m(a.amountMinor)}</p>`).join("")}<p>Total: <strong>${m(o.totalMinor)}</strong> ${esc(o.currency)}</p>
 <ol>${o.timeline.map((x) => `<li${x.current ? ' aria-current="step"' : ""}>${esc(x.label)}${x.done ? " (done)" : ""}</li>`).join("")}</ol>
 ${t && (t.number || t.url) ? `<p>Tracking: ${esc(t.carrier ?? "")} ${t.url ? `<a href="${href(t.url)}" rel="noopener">${esc(t.number || "Track the parcel")}</a>` : esc(t.number)}</p>` : ""}`;
 }
@@ -306,7 +306,7 @@ ${d.nextCursor ? `<div data-sf-more><a class="btn" rel="next" href="${esc(`${her
   product: (ctx, d) => shell(ctx, d.meta, "product", productMain(ctx, d)),
   checkout: (ctx, d) => shell(ctx, d.meta, "checkout", `<h1>Checkout</h1>
 <div class="pdp" data-sf-checkout data-sf-pk="${esc(d.stripePublishableKey ?? "")}" data-sf-support="${esc(ctx.store.supportEmail)}">
-<section><h2>Your order</h2><div data-sf-checkout-lines></div><p data-sf-checkout-totals hidden>Subtotal <strong data-sf-checkout-subtotal></strong></p><p class="sf-sr-only" data-sf-checkout-status role="status"></p>${policies(ctx)}</section>
+<section><h2>Your order</h2><div data-sf-checkout-lines></div><p data-sf-checkout-totals hidden>Subtotal <strong data-sf-checkout-subtotal></strong></p>${d.codes ? `<div data-sf-checkout-codes></div>` : ""}<p class="sf-sr-only" data-sf-checkout-status role="status"></p>${policies(ctx)}</section>
 <section><h2>Payment</h2><div data-sf-checkout-error role="alert" hidden></div>
 <div data-sf-checkout-embed data-state="${d.stripePublishableKey ? "idle" : "off"}"><p data-sf-checkout-note>${d.stripePublishableKey ? "Checking your cart." : "Checkout is not available yet."}</p><div id="sf-checkout-mount" data-sf-checkout-mount></div></div>
 <p class="small">Delivery addresses are accepted in: ${esc(d.allowedCountries.join(", "))}.</p></section></div>`),

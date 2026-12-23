@@ -37,6 +37,7 @@ The storefront has a working cart. Without any keys you can:
   pages with options (the notebook has two option groups and one sold-out combination), and the sample pages;
 - add to the cart, change quantities, remove lines, and watch the prices come from the server (`POST /api/cart/quote`). The cart is
   kept in your browser;
+- type the code **WELCOME10** at the checkout and see 10% come off (make more in **Marketing > Discounts**, or a gift card in **Marketing > Gift cards**);
 - send a message from `/contact`, join the email list, and look at `/track` (there are no orders to find);
 - have the page send the engine's cookieless analytics beacon (nothing is sent when your browser has Do Not Track or Global Privacy Control on).
 
@@ -47,5 +48,5 @@ Stripe **test** keys in `demo/.dev.vars` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHAB
 loads from `js.stripe.com`, so that part needs the internet. That flow has not been run end to end against the demo yet.
 
 The sample content is made up and claim-free: the policy wording says nothing ships and nothing is sold, and the pictures are plain
-placeholder drawings (`demo/seed/media/`). The files in `demo/seed/` run once each, in order;
+placeholder drawings (`demo/seed/media/`). The `.sql` files in `demo/seed/` run once each, in order;
 `pnpm demo:reset` runs them again. The admin is the real one.
