@@ -1,5 +1,5 @@
 // Shared contract for the DSers hand-off: API request/response shapes used by the services, the routes and the admin UI.
-// Change it only together with docs/dsers-plan.md. All routes live under /api/admin/dsers/*, are staff-accessible unless noted,
+// Change it only together with docs/notes/dsers-plan.md. All routes live under /api/admin/dsers/*, are staff-accessible unless noted,
 // answer JSON, and put the 'xhr' guard on every non-GET (the admin client does this already).
 
 /** What a file the browser must build looks like. The server never builds .xlsx (Worker CPU limit): the browser writes it from these rows. */
@@ -20,7 +20,7 @@ export interface DsersFilePayload {
 export type DsersVariantState = "no_source" | "unsent" | "changed" | "sent" | "mapped";
 
 /** Per product (its variants), for the products list and editor. `linked` = variants with a DSers-kind source; unsent/changed/sent/mapped count linked variants only;
- * `incomplete` = linked but supplier link or supplier SKU blank. docs/dsers-surfacing-plan.md. */
+ * `incomplete` = linked but supplier link or supplier SKU blank. docs/notes/dsers-surfacing-plan.md. */
 export interface DsersCounts { total: number; linked: number; unsent: number; changed: number; sent: number; mapped: number; incomplete: number }
 
 export interface DsersVariantRow {

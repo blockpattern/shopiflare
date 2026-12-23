@@ -1,5 +1,5 @@
 // Shared contract for analytics: dimensions, metrics, filters and response shapes. The ingest side (collection), the query side
-// (roll-ups, reports, export) and the admin UI all follow this file; change it only together with docs/analytics-plan.md.
+// (roll-ups, reports, export) and the admin UI all follow this file; change it only together with docs/notes/analytics-plan.md.
 
 /** Session-level dimensions that can be filtered on and broken down by. Blank values are stored as '' and reported as "(none)". */
 export const FILTER_DIMS = ["country", "region", "device", "browser", "os", "channel", "source", "campaign", "landing"] as const;
@@ -150,7 +150,7 @@ export interface SessionDetail extends SessionListItem {
   checkoutStarted: boolean;
 }
 
-/** Limits that keep analytics inside the free tiers. See docs/analytics-plan.md section 4. */
+/** Limits that keep analytics inside the free tiers. See docs/notes/analytics-plan.md section 4. */
 export const LIMITS = {
   /** Visits stored per UTC day before 1-in-N sampling starts (about 5 D1 rows per visit including indexes: VERIFY with meta.rows_written). */
   sessionsPerUtcDayBeforeSampling: 5000,

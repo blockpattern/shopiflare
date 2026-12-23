@@ -34,5 +34,5 @@ New here? Start with the [README](../README.md).
 ## Notes from building it
 
 You do not need these to use Shopiflare. They say why a part works as it does, or what was tested on a day:
-[analytics-plan.md](analytics-plan.md), [dsers-plan.md](dsers-plan.md), [dsers-surfacing-plan.md](dsers-surfacing-plan.md),
-[admin-test-report.md](admin-test-report.md).
+[analytics-plan.md](notes/analytics-plan.md), [dsers-plan.md](notes/dsers-plan.md), [dsers-surfacing-plan.md](notes/dsers-surfacing-plan.md),
+[admin-test-report.md](notes/admin-test-report.md).

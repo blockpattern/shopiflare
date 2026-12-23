@@ -7,7 +7,7 @@ import { localDayHour, utcDay } from "./time.ts";
 import { LIMITS } from "./types.ts";
 import { isBot, parseUserAgent, screenBucket } from "./ua.ts";
 
-// POST /api/t: the collection endpoint for first-party analytics (docs/analytics-plan.md sections 1, 3 and 5).
+// POST /api/t: the collection endpoint for first-party analytics (docs/notes/analytics-plan.md sections 1, 3 and 5).
 //
 // Rules this file keeps:
 //  - It ALWAYS answers 204 with no body and no cookies, whatever happened, so nothing about the filters can be probed.
@@ -199,7 +199,7 @@ async function startSession(
 ): Promise<void> {
   const { body, path, now, day, hour, hash } = ctx;
 
-  // Write budget (docs/analytics-plan.md section 1, Sampling): count visits started today in UTC, because D1's free daily row limit
+  // Write budget (docs/notes/analytics-plan.md section 1, Sampling): count visits started today in UTC, because D1's free daily row limit
   // resets at UTC midnight. Over the cap only 1 visitor in N is stored, chosen by their hash so a visitor is all in or all out,
   // and each stored visit carries weight N so totals stay unbiased. The counter includes visits that are then dropped (it measures
   // demand, and sets N); a dropped visitor's later page views count again, which only makes sampling slightly more aggressive.

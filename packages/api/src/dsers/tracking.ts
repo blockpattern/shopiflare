@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Env } from "../env.ts";
 import type { TrackingAction, TrackingApplyResponse, TrackingPreviewRow, TrackingRowIn } from "./types.ts";
 
-// DSers hand-off, tracking half. Tracking is NOT pushed to us: the owner exports it from DSers and imports the file here (docs/dsers-plan.md
+// DSers hand-off, tracking half. Tracking is NOT pushed to us: the owner exports it from DSers and imports the file here (docs/notes/dsers-plan.md
 // section 1, step 6). `previewTracking` matches file rows to orders and says what would happen; `applyTracking` does it in one D1 batch.
 // Budget: preview = 1 query for the order prefix plus ONE round trip of ceil(distinct numbers / 90) selects (<= 6 statements for 500 rows);
 // apply = 1 read, one batch of 3 set-based statements (JSON in one bound parameter, so 40 items never meet the 100-parameter limit), 1 read.

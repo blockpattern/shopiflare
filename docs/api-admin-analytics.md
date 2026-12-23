@@ -1,6 +1,6 @@
 # Admin analytics API (read side)
 
-Plan and decisions: `docs/analytics-plan.md`. Response types: `packages/api/src/analytics/types.ts` (source of truth for field names).
+Plan and decisions: `docs/notes/analytics-plan.md`. Response types: `packages/api/src/analytics/types.ts` (source of truth for field names).
 Code: SQL in `packages/api/src/analytics/{query,rollup,export}.ts`, services in `packages/api/src/services/analytics.ts`, routes in
 `packages/api/src/admin/routes/analytics.ts`. Examples below use the test fixture (`packages/api/test/analytics-query-fixture.ts`).
 `VERIFY` = not confirmed against a real D1 yet.

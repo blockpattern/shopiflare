@@ -6,7 +6,7 @@ import type { BatchListItem, DsersFilePayload, DsersSummary, IssueSeverity, Orde
 import { ADDRESS2_FALLBACK, ORDER_COL, ORDER_HEADERS } from "./templates.ts";
 import { cleanPhone, cleanText, cleanZip, expandProvince, hasProvinceTable, lookupCountry, orderDate } from "./normalize.ts";
 
-// DSers hand-off, orders half (docs/dsers-plan.md sections 1 and 2). Service functions: zod-validated, brand scoped, audited. The HTTP
+// DSers hand-off, orders half (docs/notes/dsers-plan.md sections 1 and 2). Service functions: zod-validated, brand scoped, audited. The HTTP
 // routes (admin/routes/dsers-orders.ts) are thin wrappers. D1 Free budget: every function here uses a small FIXED number of queries
 // (never one per order): checks 2, export about 7, release/mark-ordered 5, summary 1 round trip of 3 selects, batch list 2.
 
@@ -286,7 +286,7 @@ function fileBaseNow(): string {
  * The claim does not require `export_batch_id IS NULL`: an owner who moved an order backward to unfulfilled leaves a stale batch id on it,
  * and that order must stay exportable. Refunded and disputed orders are refused here as well as in the check.
  * `Product_id` is the frozen DSers product id when one exists, otherwise the product slug. Nothing is frozen here: the products screen
- * freezes it when the product row is sent (docs/dsers-plan.md), so exporting an order never changes product data.
+ * freezes it when the product row is sent (docs/notes/dsers-plan.md), so exporting an order never changes product data.
  */
 export async function exportOrders(env: Env, rawInput: unknown): Promise<DsersFilePayload> {
   const input = ExportSchema.parse(rawInput);

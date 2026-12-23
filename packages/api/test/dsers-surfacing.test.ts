@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Harness, counted, harness, mk, sent } from "./dsers-orders-helpers.ts";
 
-// docs/dsers-surfacing-plan.md, "Data contract" 1 to 5: DSers counts on the products list and editor, supplier + batch on the order detail,
+// docs/notes/dsers-surfacing-plan.md, "Data contract" 1 to 5: DSers counts on the products list and editor, supplier + batch on the order detail,
 // the dashboard dsers block, supplier counts. Field names are binding (three UI screens read them).
 
 const API = "/api/admin";

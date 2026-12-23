@@ -46,5 +46,5 @@ Every write is audited (`audit_log`) and orders get `order_events`.
 - Refund or cancel after Exported: nothing tells DSers; the order screen warns and you cancel in DSers.
 - The first real upload is the test: expect DSers' error report to teach us about province lists, date format, address2 and multi-item rows. Fix by changing `packages/api/src/dsers/normalize.ts` constants, not the flow.
 
-## 6. Where the data also shows (added 2026-12-10, docs/dsers-surfacing-plan.md)
+## 6. Where the data also shows (added 2026-12-10, docs/notes/dsers-surfacing-plan.md)
 Same stored fields everywhere (variant_sources), edited in the DSers tab or the Product editor (card "Supplier and DSers", saved with Save changes). Also shown: Products list (DSers state badge + "Needs DSers action" filter), order detail (supplier link, supplier SKU, DSers product id and state per item, and the file the order went out in), Dashboard "Needs attention", Pricing > Suppliers (linked/mapped counts), Fulfilment (same tabs and labels as the DSers screen). UI patterns are in docs/admin-ui-patterns.md.

@@ -22,7 +22,7 @@ export const TABS = [
   { id: "live", label: "Live" },
 ];
 
-/** The six headline figures. `help` is the plain-language definition from docs/analytics-plan.md section 2. */
+/** The six headline figures. `help` is the plain-language definition from docs/notes/analytics-plan.md section 2. */
 export const KPIS = [
   { id: "visitors", help: "People who visited, counted per day and added up over the range. A person is only recognised within one day, so someone who comes back on another day counts again." },
   { id: "sessions", help: "A visit. A new one starts after 30 minutes with no activity, or at the store's local midnight." },

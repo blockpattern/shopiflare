@@ -176,7 +176,7 @@ export interface SourceView {
   costSet: boolean;
   /** Kind of the supplier ('dsers', 'pod', 'manual'). */
   supplierKind: string;
-  /** DSers hand-off (docs/dsers-plan.md): the product_id DSers holds (frozen at the first export), when it was sent and when the owner marked it mapped. */
+  /** DSers hand-off (docs/notes/dsers-plan.md): the product_id DSers holds (frozen at the first export), when it was sent and when the owner marked it mapped. */
   dsersProductId: string | null;
   dsersSentAt: string | null;
   dsersMappedAt: string | null;

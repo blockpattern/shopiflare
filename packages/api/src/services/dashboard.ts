@@ -294,7 +294,7 @@ export async function getDashboard(env: Env) {
       createdAt: o.created_at,
     })),
     attention,
-    // DSers to-do numbers (docs/dsers-surfacing-plan.md), from the same rules as the DSers screen: variantsToSend = unsent + changed,
+    // DSers to-do numbers (docs/notes/dsers-surfacing-plan.md), from the same rules as the DSers screen: variantsToSend = unsent + changed,
     // ordersToSend = unfulfilled and not needing review, ordersAwaitingOrder = sent to DSers (exported) and not yet marked ordered.
     // supplierName is null when the store has no such supplier: then none of these numbers is a to-do.
     dsers: {

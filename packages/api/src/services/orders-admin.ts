@@ -91,7 +91,7 @@ export interface OrderItemSupplier {
 }
 
 /**
- * Order detail. `order` and `items` are the raw rows (snake_case) plus these additive camelCase fields (docs/dsers-surfacing-plan.md):
+ * Order detail. `order` and `items` are the raw rows (snake_case) plus these additive camelCase fields (docs/notes/dsers-surfacing-plan.md):
  * order.exportBatch ({ id, kind, fileName, createdAt } | null, from export_batch_id) and, per item, `supplier` (the variant's CURRENT primary
  * source, lowest priority, any supplier kind; null when the variant is gone or has no source) and `supplierSkuAtPurchase` (the snapshot).
  * `files` is there only when the order has a digital item: what it may download, and the titles of items with nothing to download.

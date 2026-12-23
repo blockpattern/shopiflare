@@ -2,7 +2,7 @@
 // country, device, browser and OS itself. Nothing is stored on the shopper's device except the owner's own opt-out flag
 // (STORAGE.ignoreAnalytics, set by visiting any storefront URL with ?analytics=ignore, cleared by ?analytics=track).
 //
-// Privacy behaviour (docs/analytics-plan.md): the engine records nothing when the request carries Do Not Track (DNT: 1) or Global Privacy
+// Privacy behaviour (docs/notes/analytics-plan.md): the engine records nothing when the request carries Do Not Track (DNT: 1) or Global Privacy
 // Control (Sec-GPC: 1). This script also checks both in the browser and does not even send. No cookie, no consent banner is needed for
 // this tracker (the plan says so, and says to check your markets' rules; that is not legal advice).
 // Beacon body: {e: "pv"|"ping"|"cart", p: path, r: referrer, q: {utm_source, utm_medium, utm_campaign, gclid, fbclid}, w: width, l: language, d: engaged ms}.

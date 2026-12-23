@@ -2,7 +2,7 @@
 
 The DSers details (supplier link, supplier SKU, DSers product id, sent/mapped state) are editable in the normal product editor and shown
 wherever they help. Every place uses the same stored data and the same UI patterns. Patterns: `docs/admin-ui-patterns.md` (binding). Shared helpers: `packages/api/admin/public/js/lib/ui.js`
-(`tabs` with counts, `statTile`, `codeChip`, `copyButton`, `extLink`, `safeUrl`) and `css-src/12-patterns.css`. DSers background: `docs/dsers-plan.md`.
+(`tabs` with counts, `statTile`, `codeChip`, `copyButton`, `extLink`, `safeUrl`) and `css-src/12-patterns.css`. DSers background: `docs/notes/dsers-plan.md`.
 
 ## Data contract (all fields additive)
 
