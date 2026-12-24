@@ -33,8 +33,7 @@ to be willing to type about ten commands in a terminal. You do not need to write
 **Not a good fit** if you need a shipping price worked out at checkout, sales tax calculated per address, subscriptions, a point of sale, or somebody to
 phone when it breaks. Those are listed in [What it does not do](#what-it-does-not-do). Read that part before you decide.
 
-**It is new.** One real store runs on it today. Version 0.1.0 has not been tagged yet, and some parts have been tested only on a computer, not against the
-live service. [docs/verify.md](docs/verify.md) is the honest list.
+**It is new,** and in use: a real store runs on it today. [docs/verify.md](docs/verify.md) lists what is checked and what is still open.
 
 ## Try it on your computer
 
