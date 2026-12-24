@@ -13,6 +13,7 @@ analytics. There is no monthly fee to us and no cut of your sales. The code, the
 - [Try it on your computer](#try-it-on-your-computer)
 - [What you get](#what-you-get)
 - [Put it online](#put-it-online)
+- [Use your store](#use-your-store)
 - [What it costs](#what-it-costs)
 - [Look after your store](#look-after-your-store)
 - [Make it look like yours](#make-it-look-like-yours)
@@ -169,36 +170,147 @@ Checkout says "Checkout is not available yet" until you connect Stripe. That is 
 
 ## Put it online
 
-Plan an hour, plus a wait of up to a day if your domain is not on Cloudflare yet. This is the short version. **[Getting your store
-online](docs/getting-online.md)** has every click, what you should see, what each step costs and how to undo it.
+Plan about an hour and a half, plus a wait of up to a day if your domain is not on Cloudflare yet. Everything runs on **your** Cloudflare account. You can stop after any step
+and carry on later. **[Getting your store online](docs/getting-online.md)** is the longer version, with how to check and undo each step.
 
-**You need:** a [Cloudflare account](https://dash.cloudflare.com/sign-up), a domain name, and a [Stripe](https://stripe.com) account. Cloudflare asks for a
-card or PayPal for two of its free services (picture storage and the lock on your admin). You are not charged while you stay within the free amounts.
+**What you end up with**
 
-1. **Put your domain on Cloudflare.** In the dashboard: **Domains**, then **Onboard a domain**. Copy the two nameservers to the company you bought the
-   domain from. Wait until the domain says **Active**.
-2. **Turn on R2**, Cloudflare's file storage, under **Storage & databases > R2 > Overview**. This is where your pictures go.
-3. **Run this in your store's folder** (not in the `shopiflare` folder):
-   ```bash
-   pnpm go-live
-   ```
-   It signs you in to Cloudflare, asks for your web address, makes the database and the picture storage, and brings your products, pages, pictures and
-   settings with it. You can stop at any point. Run it again and it carries on. It never asks for a secret key.
-4. **Lock the admin.** `go-live` stops here and tells you what to click in **Zero Trust**. Paste back two values: the AUD tag and your team name. Until
-   this is done the admin is closed to everybody, including you.
-5. **Open your admin** at `https://admin.your-domain`. Sign in with the email address you gave when you made the store.
-6. **Connect Stripe**, with test keys first. The publishable key goes in `wrangler.jsonc`. The two secret ones go straight to Cloudflare:
+| On your Cloudflare account | What it does | Who makes it |
+|---|---|---|
+| A Worker | Runs the shop, the checkout and the admin | `pnpm go-live` |
+| A D1 database, with its tables | Products, orders, customers, pages, settings | `pnpm go-live` |
+| An R2 bucket | Pictures, videos, files you sell, backups | `pnpm go-live` |
+| `myshop.com` and `admin.myshop.com`, with certificates | The shop's address and the admin's address | `pnpm go-live` |
+| A Cloudflare Access application | The sign-in page in front of the admin | You, in step 4 |
+
+**You need** a store on your computer ([make one](#try-it-on-your-computer)), a domain name, a [Cloudflare account](https://dash.cloudflare.com/sign-up) and
+a [Stripe](https://stripe.com) account. Sign up to Cloudflare with **the same email address you gave `pnpm new-store`**. It saves work in step 4.
+
+### 1. Put your domain on Cloudflare
+
+The domain stays with the company you bought it from. Only its DNS moves.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com) open **Domains**, then **Onboard a domain**. Type the name without `www` and choose the **Free** plan.
+2. Look through the DNS records it found. If you use email at this domain, its MX and TXT records must all be there, or your mail stops.
+3. If DNSSEC is on at the company you bought the domain from, turn it off there first.
+4. Cloudflare shows two nameservers. Put them in at that company, in place of the old ones.
+5. Wait until the domain says **Active**. That can take up to 24 hours.
+
+A website that is already at that address is replaced by the shop. To keep it, give the shop a name of its own, such as `shop.myshop.com`.
+
+### 2. Turn on R2 and Zero Trust
+
+Both have a free amount, and both ask for a card or PayPal first.
+
+1. **R2** (file storage): open **Storage & databases > R2 > Overview** and finish the checkout. The first 10 GB are free. You do not need to make a bucket.
+2. **Zero Trust** (the lock on your admin): open **Zero Trust**, choose a short team name and the **Free** plan. Write the team name down.
+
+D1, the database, needs nothing from you.
+
+### 3. Run one command
+
+In **your store's folder**, the one with `wrangler.jsonc` in it, not the `shopiflare` folder:
+
+```bash
+pnpm go-live
+```
+
+| It says | What happens | What you do |
+|---|---|---|
+| 1 of 6, your Cloudflare account | Your browser opens | Sign in and allow Wrangler, Cloudflare's own command line program |
+| 2 of 6, your web address | It asks for the address | Type `myshop.com`. The admin will be at `admin.myshop.com`. Say yes to `www` if it asks |
+| 3 of 6, database and picture storage | It makes the D1 database, its tables and the R2 bucket | Answer `y` to bring the products, pages, pictures and settings from your computer. It asks only once |
+| 4 of 6, a lock on your admin | It waits | Do step 4 below, then paste two values |
+| 5 of 6, going online | It uploads the code and connects both addresses | Nothing |
+| 6 of 6, taking payments | It says whether the Stripe keys are set | Nothing yet |
+
+It never deletes anything and never asks for a secret key. If it stops, fix what it says and run it again: it carries on from there.
+
+**Check it worked:** `https://myshop.com/api/health` shows `"ok":true`. A new address can take a few minutes.
+
+### 4. Lock the admin
+
+Until this is done the admin lets nobody in, not even you.
+
+1. In Cloudflare open **Zero Trust > Access controls > Applications**, then **Create new application**, then **Self-hosted and private**.
+2. Choose **Add public hostname** and enter `admin.myshop.com`. Leave the path empty. Do not enter the shop's own address, or customers will meet a sign-in page.
+3. Add a policy: action **Allow**, include **Emails**, and the email address you gave when you made the store. Create the application.
+4. Open it again with **Edit**. Under **Additional settings**, copy the **Application Audience (AUD) Tag**.
+5. Back in the terminal, paste the tag and type your team name.
+
+If that email address is not the one you sign in to Cloudflare with, or other people need to get in, also turn on emailed codes: **Zero Trust > Integrations >
+Identity providers > Add new identity provider > One-time PIN**.
+
+**Check it worked:** `https://admin.myshop.com` in a private window shows Cloudflare's sign-in page. Sign in, and the setup guide opens.
+
+### 5. Connect Stripe, with test keys
+
+1. In Stripe, stay in the sandbox and open the [API keys page](https://dashboard.stripe.com/apikeys).
+2. Put the **publishable** key (`pk_test_...`) in `wrangler.jsonc`, at `STRIPE_PUBLISHABLE_KEY`. This one is public.
+3. Send the **secret** key (`sk_test_...`) straight to Cloudflare. Paste it when asked:
    ```bash
    npx wrangler secret put STRIPE_SECRET_KEY
+   ```
+4. Open Stripe's [Webhooks page](https://dashboard.stripe.com/webhooks) and choose **Create an event destination**. Payload format: **Snapshot**. Address:
+   `https://myshop.com/api/stripe/webhook`. API version: the one the admin's setup guide shows. Events:
+   ```
+   checkout.session.completed
+   checkout.session.async_payment_succeeded
+   checkout.session.async_payment_failed
+   checkout.session.expired
+   charge.refunded
+   charge.dispute.created
+   refund.failed
+   ```
+5. Copy that destination's signing secret (`whsec_...`) and store it too, then update the store:
+   ```bash
    npx wrangler secret put STRIPE_WEBHOOK_SECRET
    pnpm go-live
    ```
-   The admin's setup guide lists the webhook address and the five events to choose.
-7. **Place a test order** with card number `4242 4242 4242 4242`, any future date and any three digits. It should appear under **Orders**.
-8. **Turn on emails** with a free [Resend](https://resend.com) account, so buyers get a confirmation.
-9. **Go live.** Finish the launch checklist, write your policies, then replace the test keys with live ones.
+
+**Check it worked:** buy something in your shop with the card `4242 4242 4242 4242`, any future date and any three digits. The order appears under **Orders**.
+
+### 6. Turn on emails
+
+Without this, buyers get no confirmation. Make a free [Resend](https://resend.com) account, add a domain such as `mail.myshop.com`, copy the DNS records it
+shows into Cloudflare, and wait until it says verified. Then:
+
+```bash
+npx wrangler secret put RESEND_API_KEY
+pnpm go-live
+```
+
+It asks which address your emails come from, such as `My Shop <orders@mail.myshop.com>`.
+
+### 7. Take real orders
+
+Write your policies, set your countries and currencies, and finish the setup checklist on **Home**. Then switch Stripe to live mode and do step 5 again: live mode has
+its own publishable key, secret key, webhook and signing secret. Buy something small with your own card and refund it.
 
 Every setting and secret is described in [docs/configuration.md](docs/configuration.md).
+
+## Use your store
+
+Everything you do day to day is in the admin. The setup guide stays in the account menu, and **Ctrl+K** (Cmd+K on a Mac) finds any page or setting.
+
+| To | Go to |
+|---|---|
+| Add a product | **Products > All products**, then **Add product**. Give it a name, a picture and a price in US dollars. Prices in your other currencies are worked out for you. It is a draft until you set its status to active |
+| Sell a file | The same page. Under **Digital product**, turn on "This is a file, not something you post" and add the files |
+| Count your stock | **Products > Inventory**. Type how many you have |
+| Group products | **Products > Categories** |
+| Send an order | **Orders**, open it, and follow the next step at the top: mark it as ordered, add the tracking number, mark it as delivered |
+| Give money back | Open the order, then **Refund**. Owners only |
+| Read messages from customers | **Customers > Messages** |
+| Change the home page | **Online store > Design**. Nothing is public until you press **Publish** |
+| Change the look | **Online store > Themes** |
+| Change the menu, footer or a page | **Online store > Menus and footer**, or **Pages** |
+| Write delivery and returns text | **Online store > Policies** |
+| Make a discount code or a gift card | **Marketing > Discounts**, or **Gift cards** |
+| Choose countries and currencies | **Settings > Markets and currencies**. A new store sells to the United States in US dollars |
+| Let customers have accounts | **Settings > Customer accounts** |
+| Let somebody help you | Add them to your Cloudflare Access policy, then under **Settings > Staff** |
+| Make a backup, or go back to one | **Settings > Backups** |
 
 ## What it costs
 
@@ -348,6 +460,8 @@ most likely to meet:
 ## Questions
 
 **Do I need to know how to code?** No. You need to copy commands into a terminal and follow the instructions on three websites.
+
+**Is there a one-click install?** Not yet. One command, `pnpm go-live`, makes the database, the picture storage and the addresses for you. The domain, the lock on the admin and Stripe are steps only you can do.
 
 **Can I move from Shopify?** Not with one click yet. A paid add-on for that is planned. By hand, you can add products in the admin.
 

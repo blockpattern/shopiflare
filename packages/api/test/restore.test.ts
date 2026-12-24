@@ -529,6 +529,9 @@ describe("a checkout during a restore", () => {
   });
 });
 
+/** Two databases may be filled on either side of a clock tick: when a price was worked out is not part of what is compared. */
+const untimed = (rows: Record<string, unknown>[] | undefined): Record<string, unknown>[] | undefined => rows?.map(({ computed_at: _, ...r }) => r);
+
 describe("a file from a computer", () => {
   /** Changes a file and makes its checksums right again: what somebody who means harm would do. */
   const forge = async (lines: string[], change: (table: string, part: { columns: string[]; rows: any[][] }, get: (row: any[], col: string) => any, set: (row: any[], col: string, v: any) => void) => void, head: (m: any) => void = () => {}): Promise<string[]> => {
@@ -558,7 +561,7 @@ describe("a file from a computer", () => {
     expect(job.backup.made).toBe(false);
     await fresh.apply(job.id, ALL);
     const after = dump(fresh.db);
-    for (const t of ["products", "product_variants", "variant_prices", "product_media", "pages", "nav_items", "orders", "order_items", "refunds", "order_files", "suppliers", "variant_sources"]) expect(after[t], t).toEqual(before[t]);
+    for (const t of ["products", "product_variants", "variant_prices", "product_media", "pages", "nav_items", "orders", "order_items", "refunds", "order_files", "suppliers", "variant_sources"]) expect(untimed(after[t]), t).toEqual(untimed(before[t]));
     expect(after["media_assets"]).toHaveLength(1); // the picture that is gone has no place in the library
     expect(fresh.rows("SELECT SUM(orders) AS n FROM daily_stats")[0].n).toBe(2);
   });

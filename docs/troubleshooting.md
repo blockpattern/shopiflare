@@ -204,7 +204,7 @@ and look at the answer.
 | 400, reason `timestamp_out_of_tolerance` | The message was more than five minutes old. Press **Resend** |
 | 500, `webhook_not_configured` | `STRIPE_WEBHOOK_SECRET` is not set |
 | 302, 403 or a sign-in page | The URL is the admin's address, or Access covers the shop. Use `https://your-domain/api/stripe/webhook` |
-| 400, `invalid_event`, or 200 with `ignored` | The payload format is Thin, or it is an event the store does not use. Make a new destination with **Snapshot** and the five events |
+| 400, `invalid_event`, or 200 with `ignored` | The payload format is Thin, or it is an event the store does not use. Make a new destination with **Snapshot** and the seven events |
 
 **After the fix, press Resend on the failed event.** The order is then made as if it had arrived the first time. Sending one twice does no harm. Stripe also
 tries again by itself, for up to three days with live keys.
