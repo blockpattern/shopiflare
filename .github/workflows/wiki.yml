@@ -1,0 +1,35 @@
+name: Wiki
+# Writes the wiki from the README and docs/. GitHub makes a wiki's storage only when its first page is saved in the browser; until then this says so and stops.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: wiki
+jobs:
+  publish:
+    if: github.repository == 'blockpattern/shopiflare'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Write the wiki
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          url="https://github.com/${GITHUB_REPOSITORY}.wiki.git"
+          if ! git -c http.extraheader="$auth" clone --quiet "$url" "$RUNNER_TEMP/wiki"; then
+            echo "::warning::The wiki has no first page yet. Open the Wiki tab, save one page, then run this again."
+            exit 0
+          fi
+          node scripts/wiki.mjs "$RUNNER_TEMP/wiki"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "From ${GITHUB_SHA::7}"
+          git -c http.extraheader="$auth" push --quiet

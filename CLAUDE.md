@@ -39,5 +39,9 @@ depends on `@shopiflare/api` by version. Installs live in their own repos. Paid 
 `docs/themes.md`. `createWorker({ theme })` must keep working exactly as it does for existing installs; run `scripts/render-guard.sh` on an
 install before and after any change to the storefront path and require identical output. Every bundled theme must pass `checkTheme`.
 
+## Wiki
+The GitHub wiki is made from the README and `docs/` by `scripts/wiki.mjs` after every push to `main`. Change the words there, never in the wiki. A new README section or
+guide needs a line in `GROUPS`.
+
 ## Secrets
 Never commit secrets. The engine reads secrets from the Worker env; an install sets them.
